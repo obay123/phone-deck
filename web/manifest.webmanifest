@@ -1,0 +1,17 @@
+{
+  "name": "Phone Deck",
+  "short_name": "Deck",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#10121a",
+  "theme_color": "#10121a",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

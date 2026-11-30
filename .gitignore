@@ -1,0 +1,7 @@
+# your own key, apps and layout: never share
+config.json
+config.tmp
+__pycache__/
+*.pyc
+.venv/
+old/
