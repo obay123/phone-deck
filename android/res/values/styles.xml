@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Deck" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@drawable/ic_bg</item>
+        <item name="android:statusBarColor">#10121a</item>
+        <item name="android:navigationBarColor">#10121a</item>
+        <item name="android:colorAccent">#5b8cff</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

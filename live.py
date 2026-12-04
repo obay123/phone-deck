@@ -18,6 +18,7 @@ import threading
 import time
 
 NO_WINDOW = 0x08000000
+OUTPUT = {"idx": 0, "area": None}  # which screen the phone shows (second monitor)
 LEVELS = [(1080, 8000), (1080, 5000), (720, 3000), (720, 1500)]  # height, kbit/s
 WINDOW = 7       # pictures on the way at most (about 120 ms)
 MAX_VIEWERS = 2
@@ -50,28 +51,41 @@ class WS:
             raise Gone
         return b
 
-    def recv(self):
-        """Next text message."""
+    def _msg(self, limit):
+        """(opcode, data) of the next text or binary message."""
         try:
             while True:
                 a, b = self._read(2)
                 n = b & 127
                 if n == 126:
                     n = struct.unpack(">H", self._read(2))[0]
-                if not a & 128 or not b & 128 or n > 65536:  # pieces, unmasked or too big
+                elif n == 127:
+                    n = struct.unpack(">Q", self._read(8))[0]
+                if not a & 128 or not b & 128 or n > limit:  # pieces, unmasked or too big
                     raise Gone
                 m = self._read(4)
                 d = self._read(n)
-                d = bytes(c ^ m[i & 3] for i, c in enumerate(d))
+                if n:
+                    d = (int.from_bytes(d, "big") ^ int.from_bytes((m * (n // 4 + 1))[:n], "big")).to_bytes(n, "big")
                 op = a & 15
-                if op == 1:
-                    return d.decode("utf-8", "replace")
+                if op in (1, 2):
+                    return op, d
                 if op == 9:
                     self._send(10, d)
                 elif op == 8:
                     raise Gone
         except (OSError, ValueError):
             raise Gone
+
+    def recv(self):
+        """Next text message."""
+        op, d = self._msg(65536)
+        return d.decode("utf-8", "replace") if op == 1 else ""
+
+    def recv_bytes(self, limit=4_000_000):
+        """Next binary message (b"" for a text one)."""
+        op, d = self._msg(limit)
+        return d if op == 2 else b""
 
     def _send(self, op, d):
         n = len(d)
@@ -108,8 +122,12 @@ def hello(h, key):
         m = json.loads(ws.recv())
     except ValueError:
         raise Gone
-    if not isinstance(m, dict) or not secrets.compare_digest(str(m.get("k")).encode(), key.encode()):
+    if not isinstance(m, dict):
         raise Gone
+    ok = key(str(m.get("k"))) if callable(key) else secrets.compare_digest(str(m.get("k")).encode(), key.encode())
+    if not ok:
+        raise Gone
+    h.ws_hello = m
     h.connection.settimeout(15)
     return ws
 
@@ -127,7 +145,8 @@ def _start(enc, height, kbit):
     size = "" if height >= 1080 else f",scale=-2:{height}:flags=fast_bilinear"
     return subprocess.Popen(
         [shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "quiet", "-nostdin",
-         "-filter_complex", f"ddagrab=framerate=60:draw_mouse=0,hwdownload,format=bgra{size},format=nv12",
+         *(["-init_hw_device", f"d3d11va=dd:{OUTPUT['adapter']}", "-filter_hw_device", "dd"] if OUTPUT.get("adapter") else []),
+         "-filter_complex", f"ddagrab=output_idx={OUTPUT['idx']}:framerate=60:draw_mouse=0,hwdownload,format=bgra{size},format=nv12",
          "-fps_mode", "passthrough", *enc, "-b:v", f"{kbit}k", "-maxrate", f"{kbit}k", "-bufsize", f"{kbit // 12}k",
          "-g", "120", "-bf", "0", "-f", "mp4", "-movflags", "empty_moov+default_base_moof+frag_every_frame",
          "-flush_packets", "1", "pipe:1"],
@@ -204,9 +223,16 @@ def video(h, key):
         while not st["gone"]:
             begun, pics, again, mark = time.time(), 0, False, 0
             t0, waited, size = begun, 0.0, 0
+            if st.get("gen", OUTPUT.get("gen", 0)) != OUTPUT.get("gen", 0):
+                ws.text({"err": "switch"})
+                return
+            st["gen"] = OUTPUT.get("gen", 0)
             for enc in ([_encoder] if _encoder else ENCODERS):
                 proc = _start(enc, *LEVELS[level])
                 for init, piece in _pieces(proc.stdout):
+                    if OUTPUT.get("gen", 0) != st["gen"]:
+                        again = True
+                        break
                     with cond:
                         t = time.time()
                         while sent - st["acked"] >= WINDOW and not st["gone"]:
@@ -278,7 +304,7 @@ class CURSORINFO(ctypes.Structure):
 _u = ctypes.WinDLL("user32")
 _u.LoadCursorW.argtypes, _u.LoadCursorW.restype = [wt.HINSTANCE, ctypes.c_void_p], wt.HANDLE
 _SHAPES = {}
-INPUT = {"touch", "mouse", "scroll", "zoom", "click", "button", "livetype"}
+INPUT = {"touch", "mouse", "scroll", "zoom", "click", "button", "livetype", "keyhold", "pad"}
 
 
 def pointer():
@@ -288,7 +314,8 @@ def pointer():
     c = CURSORINFO(size=ctypes.sizeof(CURSORINFO))
     if not _u.GetCursorInfo(ctypes.byref(c)):
         return [0, 0, 0]
-    x, y = c.pt.x / _u.GetSystemMetrics(0), c.pt.y / _u.GetSystemMetrics(1)
+    a = OUTPUT["area"] or (0, 0, _u.GetSystemMetrics(0), _u.GetSystemMetrics(1))
+    x, y = (c.pt.x - a[0]) / a[2], (c.pt.y - a[1]) / a[3]
     if c.flags != 1 or not (0 <= x < 1 and 0 <= y < 1):
         return [0, 0, 0]
     return [round(x, 5), round(y, 5), _SHAPES.get(c.cur, 1)]
@@ -332,6 +359,9 @@ def control(h, key, do):
                     b = m.get("b") or {}
                     if m["a"] == "button":
                         (held.add if b.get("down") else held.discard)(b.get("button"))
+                    elif m["a"] in ("keyhold", "pad") and ("key" in b or "btn" in b):
+                        tag = (m["a"], b.get("key") or b.get("btn"))
+                        (held.add if b.get("down") else held.discard)(tag)
                     r = do(m["a"], b)
                     if not r.get("ok"):
                         ws.text({"e": r.get("error") or "That did not work"})
@@ -343,9 +373,12 @@ def control(h, key, do):
         pass
     finally:
         st["gone"] = True
-        for b in held:  # the phone vanished with a button held
+        for b in held:  # the phone vanished with a button or key held
             try:
-                do("button", {"button": b, "down": False})
+                if isinstance(b, tuple):
+                    do(b[0], {"key" if b[0] == "keyhold" else "btn": b[1], "down": False})
+                else:
+                    do("button", {"button": b, "down": False})
             except Exception:
                 pass
         ws.close()

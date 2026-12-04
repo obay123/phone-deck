@@ -1,0 +1,37 @@
+/* Phone Deck extras: new Tools cards, mixes, live keys, game pad */
+.xcard .xl{display:grid;gap:2px;max-height:260px;overflow:auto;scrollbar-width:none}
+.xcard .row{padding:6px 0}
+.xcard .row .tgl{min-height:0;flex:none}
+.xcard .row .tgl:empty,.xcard .row .tgl{gap:0}
+.xcard .row b{font-size:14px}
+.xcard .hint{margin:0}
+.xcard .seg{flex-wrap:wrap}
+.xcard>.btn{align-self:flex-start}
+.xprev{width:100%;max-height:160px;border-radius:12px;background:#000;object-fit:cover}
+.build h4{margin:4px 0 0;font:600 13px var(--disp);color:var(--mist)}
+.build input[type=time],.build input[type=number]{flex:1}
+
+/* live keys: one small line under the name */
+.key small.lvx{display:block;font:500 11.5px/1.2 var(--disp);color:var(--mist);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+
+/* sound mixes on the Sound page */
+.xmix{margin:0 0 10px}
+.xchip{padding:10px 16px;min-height:42px;font:600 14px var(--disp);color:var(--bone)}
+.xchip.add{color:var(--mist);background:none;box-shadow:inset 0 0 0 1px #ffffff26}
+.key.xsnd.on,.btn.on#airBtn{background:color-mix(in oklab,var(--amb) 45%,var(--cap1))}
+
+/* game pad */
+#gpad{position:fixed;inset:0;z-index:60;background:var(--bed,#10121a);display:grid;grid-template:"t t t" auto "l m r" 1fr/1fr auto 1fr;padding:14px max(16px,env(safe-area-inset-right)) 14px max(16px,env(safe-area-inset-left));gap:10px;touch-action:none;user-select:none;-webkit-user-select:none}
+#gpad .gpt{grid-area:t;display:flex;justify-content:space-between}
+#gpad .gpl,#gpad .gpr{display:grid;grid-template:". u ." 1fr "l . r" 1fr ". d ." 1fr/1fr 1fr 1fr;gap:8px;align-self:center;justify-self:center;width:min(100%,300px);aspect-ratio:1}
+#gpad .gpl{grid-area:l}#gpad .gpr{grid-area:r}
+#gpad .gpm{grid-area:m;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;min-width:110px}
+#gpad .gpm small{color:var(--mist);font-size:11px;text-align:center;max-width:140px}
+.gp{border-radius:50%;background:linear-gradient(var(--cap1),var(--cap2));color:var(--bone);font:700 22px var(--disp);box-shadow:0 4px 0 #0006,inset 0 0 0 1px #ffffff1c;transition:transform .06s}
+.gp.u{grid-area:u}.gp.l{grid-area:l}.gp.r{grid-area:r}.gp.d{grid-area:d}
+.gp.on{transform:translateY(3px) scale(.96);box-shadow:0 1px 0 #0006;background:color-mix(in oklab,var(--amb) 50%,var(--cap1))}
+.gp.ga{color:#6ee7a8}.gp.gb{color:#f87171}.gp.gx{color:#60a5fa}.gp.gy{color:#fbbf24}
+.gp.sh{border-radius:16px;width:34%;height:52px;font-size:16px}
+.gp.sm{border-radius:14px;width:100%;height:46px;font-size:14px}
+#p-mix:has(#xMix){grid-template-rows:auto auto minmax(0,1fr)}
+.xmix{margin:0}
