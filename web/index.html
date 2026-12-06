@@ -63,6 +63,7 @@
       <div class="card"><h2>Clipboard</h2><textarea id="clip" rows="2" placeholder="Text to share with the PC"></textarea><div class="hh"><button class="btn go" id="clipSend">Send to PC</button><button class="btn" id="clipGet">Get from PC</button></div></div>
       <div class="card"><h2>Files</h2><input type="file" id="file" multiple hidden><p id="fileMsg" class="hint">Photos and documents, both ways</p><div class="hh"><button class="btn go" id="fileBtn">Send to PC</button><button class="btn" id="outBtn">Get from PC</button></div><div class="hh"><button class="btn" id="fileOpen">Show received files on PC</button></div></div>
       <div class="card"><h2>Open a website on the PC</h2><input type="text" id="url" placeholder="youtube.com" autocapitalize="off" inputmode="url"><div class="hh"><button class="btn go" id="urlGo">Open</button></div></div>
+      <div class="card"><h2>Alerts</h2><span class="hint" id="alHint">Shown here while the deck is open</span><div class="sws" id="alOn"></div><div class="alist" id="alList"></div><div class="hh"><button class="btn" id="alClear">Clear</button></div></div>
       <div class="card"><h2>Power</h2><div class="pgrid" id="power"></div></div>
       <div class="card"><h2>Look</h2><span class="hint">Color when no music plays</span><div class="swatches" id="acc"></div><div class="sws" id="looks"></div></div>
       <div class="card"><h2>Timer and mouse</h2><div class="hh"><button class="btn" id="tmrBtn">Start a timer</button></div><label class="hint" for="spd">Mouse speed</label><input type="range" id="spd" min="40" max="250" value="100"></div>
@@ -76,6 +77,7 @@
 <div id="sheet"><div class="in"><h3 id="shT"></h3><p id="shP"></p><div id="shBody"></div><div id="shBtns"></div></div></div>
 <div id="login"><div><h2>Connect to your PC</h2><p>Scan the QR code in the Phone Deck window on the PC, or type its key.</p><input type="text" id="keyIn" placeholder="Key" autocapitalize="off"><button class="btn go" id="keyGo">Connect</button></div></div>
 <div id="toast" role="status"></div>
+<button id="note" role="alert"></button>
 <script src="deck.js"></script>
 </body>
 </html>

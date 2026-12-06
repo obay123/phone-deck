@@ -1,0 +1,7 @@
+{
+  "uuid": "phonedeck@phonedeck.local",
+  "name": "Phone Deck helper",
+  "description": "Lets the Phone Deck server list, show and close windows (for its Tasks page and smart actions). Only programs in your own session can ask.",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "version": 1
+}

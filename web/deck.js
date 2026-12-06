@@ -7,6 +7,7 @@ const portrait = matchMedia('(orientation:portrait)');
 
 /* ---------- icons (24x24 strokes) ---------- */
 const IC = {
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', bat: 'M3 7h15v10H3zM21 10v4M6 10v4M9 10v4', wifi: 'M2 9a15 15 0 0 1 20 0M5.500 12.500a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.500h.01',
   down: 'M5 9l7 7 7-7', tools: 'M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM16.500 14v5M14 16.500h5', pc: 'M3 4h18v12H3zM8 20h8M12 16v4', zoom: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM16 16l5 5M11 8v6M8 11h6',
   deck: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', apps: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', mix: 'M6 4v16M12 4v16M18 4v16M3 9h6M9 15h6M15 8h6',
   tasks: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', mouse: 'M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 7v4', more: 'M5 12h.01M12 12h.01M19 12h.01',
@@ -185,8 +186,9 @@ const PROFILES = {
 function profile() {
   const a = st.active; if (!smart || editing || !a) return null;
   const n = a.name.replace('.exe', '');
-  if (['brave', 'chrome', 'msedge', 'firefox', 'opera'].includes(n)) return / - YouTube( |$)/.test(a.title) ? 'YouTube' : 'Browser';
-  return { cursor: 'Code', code: 'Code', warp: 'Terminal', windowsterminal: 'Terminal', powershell: 'Terminal', cmd: 'Terminal', explorer: 'Explorer', discord: 'Discord' }[n] || null;
+  if (['brave', 'chrome', 'msedge', 'firefox', 'opera', 'firefox-bin', 'chromium', 'brave-browser', 'microsoft-edge'].includes(n)) return / - YouTube( |$)/.test(a.title) ? 'YouTube' : 'Browser';
+  return { cursor: 'Code', code: 'Code', warp: 'Terminal', windowsterminal: 'Terminal', powershell: 'Terminal', cmd: 'Terminal', explorer: 'Explorer', discord: 'Discord',
+    'gnome-terminal-server': 'Terminal', kgx: 'Terminal', ptyxis: 'Terminal', konsole: 'Terminal', tilix: 'Terminal', kitty: 'Terminal', alacritty: 'Terminal', ghostty: 'Terminal', nautilus: 'Explorer' }[n] || null;
 }
 function smartUI() {
   const b = $('#smartBtn'); b.classList.toggle('on', smart); b.setAttribute('aria-pressed', smart); if (!b.firstChild) b.append(svg('bolt'));
@@ -583,21 +585,21 @@ const showVol = v => { if (!vs.drag) vs.set(v); if (mVol && !mVol.drag) mVol.set
 async function pushVol(v) { vNext = v; if (vBusy) return; vBusy = true; while (vNext !== null) { const x = vNext; vNext = null; try { await send('volume', { value: x }); } catch (e) { break; } } vBusy = false; }
 
 /* ---------- status ---------- */
-let lowTold = false, lost = 0, waved = false, seq = 0, webV = 0, timerDone = null;
+let lost = 0, waved = false, seq = 0, webV = 0, timerDone = null;
 $('#upd').onclick = () => location.reload();
 $('#tmr').onclick = $('#tmrBtn').onclick = () => askTimer();
 async function refresh() {
   if (!KEY) return; const me = ++seq;
   try {
-    const s = await api('/api/status'); if (me !== seq) return;
+    const s = await api('/api/status?a=' + alertSeen); if (me !== seq) return;
     s.media = s.media && s.media.title !== undefined ? s.media : null; st = s;
     $('#dot').classList.add('on'); $('#host').textContent = s.host; $('#conn').textContent = 'Connected to ' + s.host; lost = 0;
     const back = document.body.classList.contains('off'); document.body.classList.remove('off');
-    if (back || !waved) { waved = true; $('#p-deck').classList.add('boot'); setTimeout(() => $('#p-deck').classList.remove('boot'), 1100); if (back) toast('Connected again'); }
+    if (back || !waved) { waved = true; $('#p-deck').classList.add('boot'); setTimeout(() => $('#p-deck').classList.remove('boot'), 1100); if (back) toast('Connected again' + (Date.now() - lostAt > 60000 ? ' after ' + Math.round((Date.now() - lostAt) / 60000) + ' min' : '')); }
     const x = s.stats, a = s.audio, m = s.media;
     const vit = (id, v, t) => { $('#' + id).style.setProperty('--v', v / 100); $('#' + id + ' b').textContent = t; };
     vit('vCpu', x.cpu, Math.round(x.cpu) + '%'); vit('vRam', x.ram, Math.round(x.ram) + '%'); $('#vBat').style.display = x.battery != null ? '' : 'none'; if (x.battery != null) vit('vBat', x.battery, x.battery + '%'); $('#vBat').classList.toggle('chg', !!x.plugged);
-    const low = x.battery != null && !x.plugged && x.battery <= 20; $('#vBat').classList.toggle('low', low); if (low && !lowTold) { buzz([200, 100, 200]); toast('PC battery is low: ' + x.battery + '%', 1); } lowTold = low;
+    const low = x.battery != null && !x.plugged && x.battery <= 20; $('#vBat').classList.toggle('low', low); 
     if (a.volume != null && !vBusy) showVol(a.volume); vs.classList.toggle('muted', !!a.muted); document.body.classList.toggle('micoff', !!a.mic_muted);
     live($('#kMute'), 'mute', CAT.mute); live($('#kMic'), 'mic', CAT.mic);
     const N = $('#now'), was = N.classList.contains('mus'); N.classList.toggle('mus', !!m); N.classList.toggle('playing', !!m?.playing); if (was !== !!m) ambience();
@@ -610,10 +612,11 @@ async function refresh() {
     $('#tmr').textContent = s.timer != null ? fmt(s.timer) : '';
     if (timerDone != null && s.timer_done > timerDone) { buzz([400, 200, 400, 200, 400]); sheet('Time is up', '', null, [['OK', 1, 'go']]); }
     timerDone = s.timer_done ?? null;
+    gotAlerts(s);
     const k = m ? m.title + '|' + m.artist : ''; if (k !== artKey) loadArt(k);
     if (profile() !== prof) drawActs();
     $$('#p-deck .key[data-id]').forEach(b => { const it = item(b.dataset.id); if (it) live(b, b.dataset.id, it); });
-  } catch (e) { if (me === seq && e.message !== 'key' && ++lost > 1) { $('#dot').classList.remove('on'); if (!document.body.classList.contains('off')) { document.body.classList.add('off'); buzz(40); } $('#host').textContent = 'Not connected'; $('#conn').textContent = 'Not connected'; $('#lost').textContent = 'Looking for your PC… Same Wi-Fi or hotspot?'; } }
+  } catch (e) { if (me === seq && e.message !== 'key' && ++lost > 1) { $('#dot').classList.remove('on'); if (!document.body.classList.contains('off')) { document.body.classList.add('off'); lostAt = Date.now(); if (alertsOn.net) { buzz([300, 150, 300, 150, 300]); remember({ kind: 'net', title: 'Lost the connection to the PC', body: 'The phone or the PC left the Wi-Fi.', at: Date.now() / 1000 }); } else buzz(40); } $('#host').textContent = 'Not connected'; $('#conn').textContent = 'Not connected'; $('#lost').textContent = 'Lost the PC. Looking for it… Is Wi-Fi on, on both?'; } }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); if (document.fullscreenElement) navigator.wakeLock?.request('screen').catch(() => {}); } });
 addEventListener('resize', markDot);
@@ -622,7 +625,7 @@ addEventListener('resize', markDot);
 async function boot() {
   if (!KEY) return $('#login').classList.add('on');
   try { const r = await api('/api/apps'); apps = r.apps; hasSystem = !!r.system; custom = r.custom || []; colors = r.colors || {}; vkeys = r.keys || []; splitDeck(r.deck || DEF());
-    if (!r.keys) sheet('Restart the PC server', 'The PC is running an older version. Close the Phone Deck window on the PC and run start-deck.bat again, then reload this page.', null, [['Reload', 1, 'go']]).then(() => location.reload());
+    if (!r.keys) sheet('Restart the PC server', 'The PC is running an older version. Close the Phone Deck window on the PC and run start-deck.bat (start-deck.sh on Linux) again, then reload this page.', null, [['Reload', 1, 'go']]).then(() => location.reload());
     loadIcons(); drawKeys(); if (get('deckDock') === '1') dock(true); refresh(); }
   catch (e) { if (e.message !== 'key') setTimeout(boot, 3000); }
 }
@@ -1070,6 +1073,47 @@ const setLooks = () => { document.body.classList.toggle('calm', looks.calm); doc
   b.onclick = () => { buzz(8); looks[k] = !looks[k]; put(s, looks[k] ? '1' : '0'); b.classList.toggle('on', looks[k]); b.setAttribute('aria-checked', looks[k]); setLooks(); }; $('#looks').append(b);
 });
 setLooks();
+
+/* ---------- alerts from the PC: its notifications, low battery, Wi-Fi and internet ---------- */
+const AL = [['notes', 'PC notifications', 'deckANotes', 'notify'], ['battery', 'Low battery', 'deckABat', 'battery'], ['net', 'Wi-Fi and internet', 'deckANet', 'net']];
+const alertsOn = Object.fromEntries(AL.map(([k, , s]) => [k, get(s) !== '0']));
+const AL_ON = Object.fromEntries(AL.map(([k, , , kind]) => [kind, k])), AL_IC = { notify: 'bell', battery: 'bat', net: 'wifi' };
+let alertSeen = -1, alertQ = [], alertT = 0, alHist = [], lostAt = 0;
+const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? 'now' : m < 60 ? m + ' min' : new Date(t * 1000).toTimeString().slice(0, 5); };
+function remember(x) { alHist.unshift(x); alHist = alHist.slice(0, 40); drawAlerts(); }
+function gotAlerts(s) {
+  if (s.alert_seq == null) return;
+  const first = alertSeen < 0, fresh = (s.alerts || []).filter(x => x.id > alertSeen);
+  $('#alHint').textContent = s.notes ? 'Shown here while the deck is open' : 'Battery and Wi-Fi here. PC notifications work on Linux (GNOME)';
+  if (s.alert_seq < alertSeen) { alertSeen = 0; return; }  /* the PC restarted: the next ask brings all its new ones */
+  alertSeen = s.alert_seq;
+  if (first) { if (alertSeen >= 0) refreshSoon(); return; }  /* the first answer only gives the number */
+  fresh.forEach(remember);
+  const show = fresh.filter(x => alertsOn[AL_ON[x.kind]]);
+  alertQ.push(...show.slice(-3));  /* back after a while: the last three, the rest stay in the list */
+  if (!$('#note').classList.contains('on')) nextAlert();
+}
+function refreshSoon() {  /* the list of what came before the phone opened, without banners */
+  api('/api/status?a=0').then(s => (s.alerts || []).filter(x => x.id <= alertSeen).forEach(remember)).catch(() => {});
+}
+function nextAlert() {
+  const n = $('#note'), x = alertQ.shift(); clearTimeout(alertT);
+  if (!x) { n.classList.remove('on'); return; }
+  n.dataset.k = x.kind; n.replaceChildren(svg(AL_IC[x.kind] || 'bell'), el('b', '', x.title), el('small', '', x.app && x.app !== x.title ? x.app : ago(x.at)));
+  if (x.body) n.append(el('p', '', x.body));
+  buzz(x.kind === 'notify' ? [60, 90, 60] : [300, 150, 300]); n.classList.add('on');
+  alertT = setTimeout(nextAlert, x.kind === 'notify' ? 6000 : 12000);
+}
+$('#note').onclick = () => { buzz(8); nextAlert(); };
+function drawAlerts() {
+  $('#alList').replaceChildren(...alHist.map(x => { const r = el('div', 'al ' + x.kind); r.append(svg(AL_IC[x.kind] || 'bell'), el('b', '', x.title), el('small', '', ago(x.at))); r.append(el('p', '', [x.app && x.app !== x.title ? x.app : '', x.body].filter(Boolean).join(': '))); return r; }));
+}
+$('#alClear').onclick = () => { buzz(8); alHist = []; drawAlerts(); };
+AL.forEach(([k, n, s]) => {
+  const b = el('button', 'tgl' + (alertsOn[k] ? ' on' : ''), n); b.append(el('i')); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', alertsOn[k]);
+  b.onclick = () => { buzz(8); alertsOn[k] = !alertsOn[k]; put(s, alertsOn[k] ? '1' : '0'); b.classList.toggle('on', alertsOn[k]); b.setAttribute('aria-checked', alertsOn[k]); }; $('#alOn').append(b);
+});
+setInterval(() => { if (page === 'more' && alHist.length) drawAlerts(); }, 30000);
 
 go('deck'); boot(); startInput();
 (async function loop() { if (!document.hidden) await refresh(); setTimeout(loop, page === 'screen' ? 4000 : 1500); })();

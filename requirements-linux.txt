@@ -1,0 +1,4 @@
+# Linux: PyGObject (python3-gi) and GStreamer come from the system packages, see start-deck.sh
+psutil
+qrcode
+pillow

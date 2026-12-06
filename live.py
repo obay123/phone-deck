@@ -1,23 +1,24 @@
 """Live video of the screen and instant input for Phone Deck, over WebSockets.
 
-Video: ffmpeg copies the screen on the graphics card (Desktop Duplication) and packs it as H.264 with the
-hardware encoder. One small MP4 piece per picture goes to the phone, which answers each one; when Wi-Fi is
-slow the answers are late, ffmpeg waits, and pictures are skipped instead of arriving late.
+Video: the platform copies the screen and packs it as H.264 (on the graphics card when it can), as fragmented
+MP4. One small MP4 piece per picture goes to the phone, which answers each one; when Wi-Fi is slow the answers
+are late, the encoder waits, and pictures are skipped instead of arriving late.
 """
 import base64
-import ctypes
-import ctypes.wintypes as wt
 import hashlib
 import json
 import secrets
-import shutil
 import socket
 import struct
-import subprocess
+import sys
 import threading
 import time
 
-NO_WINDOW = 0x08000000
+if sys.platform == "win32":
+    import platform_win as plat
+else:
+    import platform_linux as plat
+
 LEVELS = [(1080, 8000), (1080, 5000), (720, 3000), (720, 1500)]  # height, kbit/s
 WINDOW = 7       # pictures on the way at most (about 120 ms)
 MAX_VIEWERS = 2
@@ -115,25 +116,6 @@ def hello(h, key):
 
 
 # ---------------------------------------------------------------- video
-ENCODERS = [
-    ["-c:v", "h264_amf", "-usage", "ultralowlatency", "-rc", "cbr", "-profile:v", "constrained_baseline"],
-    ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull", "-rc", "cbr", "-profile:v", "baseline"],
-    ["-c:v", "h264_mf", "-hw_encoding", "1", "-scenario", "display_remoting", "-rate_control", "cbr"],
-    ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-profile:v", "baseline"],
-]
-
-
-def _start(enc, height, kbit):
-    size = "" if height >= 1080 else f",scale=-2:{height}:flags=fast_bilinear"
-    return subprocess.Popen(
-        [shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "quiet", "-nostdin",
-         "-filter_complex", f"ddagrab=framerate=60:draw_mouse=0,hwdownload,format=bgra{size},format=nv12",
-         "-fps_mode", "passthrough", *enc, "-b:v", f"{kbit}k", "-maxrate", f"{kbit}k", "-bufsize", f"{kbit // 12}k",
-         "-g", "120", "-bf", "0", "-f", "mp4", "-movflags", "empty_moov+default_base_moof+frag_every_frame",
-         "-flush_packets", "1", "pipe:1"],
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0, creationflags=NO_WINDOW)
-
-
 def _exact(f, n):
     out = bytearray()
     while len(out) < n:
@@ -180,6 +162,7 @@ def video(h, key):
         full = _viewers >= MAX_VIEWERS
         _viewers += not full
     proc, cond, st = None, threading.Condition(), {"acked": 0, "gone": False}
+    src = plat.VideoSource()
 
     def reader():
         try:
@@ -196,16 +179,21 @@ def video(h, key):
             cond.notify()
 
     try:
-        if full or not shutil.which("ffmpeg"):
-            ws.text({"err": "busy" if full else "no ffmpeg"})
+        missing = "busy" if full else src.missing()
+        if missing:
+            ws.text({"err": missing})
             return
         threading.Thread(target=reader, daemon=True).start()
         level, good, up_after, short, sent = 0, time.time(), 20, 0, 0
         while not st["gone"]:
             begun, pics, again, mark = time.time(), 0, False, 0
             t0, waited, size = begun, 0.0, 0
-            for enc in ([_encoder] if _encoder else ENCODERS):
-                proc = _start(enc, *LEVELS[level])
+            for enc in ([_encoder] if _encoder else src.encoders):
+                try:
+                    proc = src.start(enc, *LEVELS[level])
+                except Exception:  # the screen cannot be copied now
+                    proc = None
+                    break
                 for init, piece in _pieces(proc.stdout):
                     with cond:
                         t = time.time()
@@ -252,7 +240,7 @@ def video(h, key):
                     break
             if again:
                 continue
-            # ffmpeg stopped by itself: screen locked, admin prompt, or a new resolution
+            # the encoder stopped by itself: screen locked, admin prompt, or a new resolution
             short = short + 1 if time.time() - begun < 5 else 0
             if not pics:
                 _encoder = None
@@ -264,6 +252,7 @@ def video(h, key):
         pass
     finally:
         _stop(proc)
+        src.close()
         if not full:
             with _vlock:
                 _viewers -= 1
@@ -271,27 +260,10 @@ def video(h, key):
 
 
 # ---------------------------------------------------------------- input and pointer
-class CURSORINFO(ctypes.Structure):
-    _fields_ = [("size", wt.DWORD), ("flags", wt.DWORD), ("cur", wt.HANDLE), ("pt", wt.POINT)]
-
-
-_u = ctypes.WinDLL("user32")
-_u.LoadCursorW.argtypes, _u.LoadCursorW.restype = [wt.HINSTANCE, ctypes.c_void_p], wt.HANDLE
-_SHAPES = {}
 INPUT = {"touch", "mouse", "scroll", "zoom", "click", "button", "livetype"}
 
 
-def pointer():
-    """[x, y, shape] in fractions of the screen; shape 0 hidden, 1 arrow, 2 text, 3 hand."""
-    if not _SHAPES:
-        _SHAPES.update({_u.LoadCursorW(None, 32513): 2, _u.LoadCursorW(None, 32649): 3})
-    c = CURSORINFO(size=ctypes.sizeof(CURSORINFO))
-    if not _u.GetCursorInfo(ctypes.byref(c)):
-        return [0, 0, 0]
-    x, y = c.pt.x / _u.GetSystemMetrics(0), c.pt.y / _u.GetSystemMetrics(1)
-    if c.flags != 1 or not (0 <= x < 1 and 0 <= y < 1):
-        return [0, 0, 0]
-    return [round(x, 5), round(y, 5), _SHAPES.get(c.cur, 1)]
+pointer = plat.pointer
 
 
 def control(h, key, do):

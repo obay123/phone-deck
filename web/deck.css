@@ -438,3 +438,22 @@ body.off #lost{transform:translate(-50%,0)}
 body.calm *,body.calm *::before,body.calm *::after{animation:none!important}
 body.calm :not(.key):not(.btn):not(.hold i){transition-duration:.01s!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important}.hold.go i{transition-duration:.9s!important}}
+
+/* alerts from the PC */
+#note{position:fixed;left:50%;top:10px;z-index:31;width:min(440px,92%);display:grid;grid-template-columns:auto 1fr auto;gap:2px 11px;align-items:center;text-align:left;
+  background:#232838f2;backdrop-filter:blur(14px);border-radius:20px;padding:11px 15px 11px 13px;box-shadow:0 10px 30px #0008;
+  transform:translate(-50%,-140%);opacity:0;transition:transform .36s var(--spring),opacity .18s;pointer-events:none}
+#note.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+#note>svg{grid-row:span 2;font-size:22px;padding:8px;border-radius:13px;background:#ffffff14;box-sizing:content-box}
+#note[data-k=battery]>svg,#note[data-k=net]>svg{background:var(--bad);color:#2b0c07}
+#note b{font:700 14.5px/1.25 var(--disp);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#note small{font:500 12px var(--disp);color:var(--mist);white-space:nowrap}
+#note p{grid-column:2/4;margin:0;font:500 13.5px/1.3 var(--disp);color:#e6e8ef;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.alist{display:grid;gap:6px;max-height:260px;overflow:auto}
+.alist:empty::before{content:"Nothing yet";color:var(--mist);font:500 13px var(--disp)}
+.al{display:grid;grid-template-columns:auto 1fr auto;gap:1px 9px;align-items:center;padding:8px 10px;border-radius:13px;background:#ffffff0d}
+.al svg{grid-row:span 2;font-size:17px;color:var(--mist)}
+.al.battery svg,.al.net svg{color:var(--bad)}
+.al b{font:600 13.5px var(--disp);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al small{font:500 11.5px var(--disp);color:var(--mist)}
+.al p{grid-column:2/4;margin:0;font:500 12.5px/1.3 var(--disp);color:var(--mist);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
