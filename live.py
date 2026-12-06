@@ -19,6 +19,7 @@ if sys.platform == "win32":
 else:
     import platform_linux as plat
 
+OUTPUT = {"idx": 0, "area": None}  # which screen the phone shows (second monitor)
 LEVELS = [(1080, 8000), (1080, 5000), (720, 3000), (720, 1500)]  # height, kbit/s
 WINDOW = 7       # pictures on the way at most (about 120 ms)
 MAX_VIEWERS = 2
@@ -51,28 +52,57 @@ class WS:
             raise Gone
         return b
 
-    def recv(self):
-        """Next text message."""
+    def _msg(self, limit):
+        """(opcode, data) of the next text or binary message. Browsers send big ones (a camera picture
+        handed over as a Blob) in several pieces: the pieces are joined here."""
         try:
+            whole, kind = None, 0
             while True:
                 a, b = self._read(2)
                 n = b & 127
                 if n == 126:
                     n = struct.unpack(">H", self._read(2))[0]
-                if not a & 128 or not b & 128 or n > 65536:  # pieces, unmasked or too big
+                elif n == 127:
+                    n = struct.unpack(">Q", self._read(8))[0]
+                if not b & 128 or n > limit:  # unmasked or too big
                     raise Gone
                 m = self._read(4)
                 d = self._read(n)
-                d = bytes(c ^ m[i & 3] for i, c in enumerate(d))
-                op = a & 15
-                if op == 1:
-                    return d.decode("utf-8", "replace")
-                if op == 9:
-                    self._send(10, d)
-                elif op == 8:
+                if n:
+                    d = (int.from_bytes(d, "big") ^ int.from_bytes((m * (n // 4 + 1))[:n], "big")).to_bytes(n, "big")
+                op, last = a & 15, a & 128
+                if op >= 8:  # ping, pong and close may come between the pieces of a message
+                    if op == 9:
+                        self._send(10, d)
+                    elif op == 8:
+                        raise Gone
+                    continue
+                if op in (1, 2):
+                    if whole is not None:  # a new message before the last one ended
+                        raise Gone
+                    if last:
+                        return op, d
+                    whole, kind = bytearray(d), op
+                elif op == 0 and whole is not None:  # the next piece
+                    whole += d
+                    if len(whole) > limit:
+                        raise Gone
+                    if last:
+                        return kind, bytes(whole)
+                else:
                     raise Gone
         except (OSError, ValueError):
             raise Gone
+
+    def recv(self):
+        """Next text message."""
+        op, d = self._msg(65536)
+        return d.decode("utf-8", "replace") if op == 1 else ""
+
+    def recv_bytes(self, limit=4_000_000):
+        """Next binary message (b"" for a text one)."""
+        op, d = self._msg(limit)
+        return d if op == 2 else b""
 
     def _send(self, op, d):
         n = len(d)
@@ -109,8 +139,12 @@ def hello(h, key):
         m = json.loads(ws.recv())
     except ValueError:
         raise Gone
-    if not isinstance(m, dict) or not secrets.compare_digest(str(m.get("k")).encode(), key.encode()):
+    if not isinstance(m, dict):
         raise Gone
+    ok = key(str(m.get("k"))) if callable(key) else secrets.compare_digest(str(m.get("k")).encode(), key.encode())
+    if not ok:
+        raise Gone
+    h.ws_hello = m
     h.connection.settimeout(15)
     return ws
 
@@ -188,6 +222,10 @@ def video(h, key):
         while not st["gone"]:
             begun, pics, again, mark = time.time(), 0, False, 0
             t0, waited, size = begun, 0.0, 0
+            if st.get("gen", OUTPUT.get("gen", 0)) != OUTPUT.get("gen", 0):
+                ws.text({"err": "switch"})
+                return
+            st["gen"] = OUTPUT.get("gen", 0)
             for enc in ([_encoder] if _encoder else src.encoders):
                 try:
                     proc = src.start(enc, *LEVELS[level])
@@ -195,6 +233,9 @@ def video(h, key):
                     proc = None
                     break
                 for init, piece in _pieces(proc.stdout):
+                    if OUTPUT.get("gen", 0) != st["gen"]:
+                        again = True
+                        break
                     with cond:
                         t = time.time()
                         while sent - st["acked"] >= WINDOW and not st["gone"]:
@@ -260,7 +301,9 @@ def video(h, key):
 
 
 # ---------------------------------------------------------------- input and pointer
-INPUT = {"touch", "mouse", "scroll", "zoom", "click", "button", "livetype"}
+INPUT = {"touch", "mouse", "scroll", "zoom", "click", "button", "livetype", "keyhold", "pad"}
+# deck keys that also go over the open link: no new request per tap
+FAST = {"keys", "media", "volume", "volstep", "mute", "mic"}
 
 
 pointer = plat.pointer
@@ -300,10 +343,13 @@ def control(h, key, do):
                     ws.text({"p": 1})
                 elif "show" in m:
                     st["show"] = bool(m["show"])
-                elif m.get("a") in INPUT:
+                elif m.get("a") in INPUT or m.get("a") in FAST:
                     b = m.get("b") or {}
                     if m["a"] == "button":
                         (held.add if b.get("down") else held.discard)(b.get("button"))
+                    elif m["a"] in ("keyhold", "pad") and ("key" in b or "btn" in b):
+                        tag = (m["a"], b.get("key") or b.get("btn"))
+                        (held.add if b.get("down") else held.discard)(tag)
                     r = do(m["a"], b)
                     if not r.get("ok"):
                         ws.text({"e": r.get("error") or "That did not work"})
@@ -315,9 +361,12 @@ def control(h, key, do):
         pass
     finally:
         st["gone"] = True
-        for b in held:  # the phone vanished with a button held
+        for b in held:  # the phone vanished with a button or key held
             try:
-                do("button", {"button": b, "down": False})
+                if isinstance(b, tuple):
+                    do(b[0], {"key" if b[0] == "keyhold" else "btn": b[1], "down": False})
+                else:
+                    do("button", {"button": b, "down": False})
             except Exception:
                 pass
         ws.close()

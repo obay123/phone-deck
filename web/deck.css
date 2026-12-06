@@ -76,7 +76,7 @@ main{grid-area:main;min-height:0;position:relative}
 #p-deck{transition:grid-template-rows .28s var(--out),opacity .16s,transform .26s var(--out),visibility 0s .26s}
 #p-deck.on{transition:grid-template-rows .28s var(--out),opacity .2s .05s,transform .26s var(--out)}
 #p-deck.open{grid-template-rows:minmax(0,1fr) 134px}
-.now{grid-row:1/3;position:relative;border-radius:22px;overflow:hidden;background:var(--panel);display:grid;grid-template-rows:36px minmax(0,1fr);min-width:0;min-height:0}
+.now{grid-row:1/3;position:relative;border-radius:22px;overflow:hidden;background:var(--panel);display:grid;grid-template-rows:36px minmax(0,1fr);grid-template-columns:minmax(0,1fr);min-width:0;min-height:0}
 .now .art{position:absolute;inset:0;opacity:0;transition:opacity .8s}
 .now.mus .art{opacity:.22}
 .art i{position:absolute;inset:-12%;background-size:cover;background-position:center;opacity:0;transition:opacity .8s;filter:blur(14px)}
@@ -457,3 +457,13 @@ body.calm :not(.key):not(.btn):not(.hold i){transition-duration:.01s!important}
 .al b{font:600 13.5px var(--disp);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .al small{font:500 11.5px var(--disp);color:var(--mist)}
 .al p{grid-column:2/4;margin:0;font:500 12.5px/1.3 var(--disp);color:var(--mist);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* inside the Android app: use the camera side too */
+body.inapp #app{padding-left:0;padding-right:0}
+@media (orientation:landscape){
+body.inapp #app{grid-template-columns:calc(68px + var(--grow,0px)) minmax(0,1fr)}
+body.inapp nav button{width:68px;transform:translateX(var(--dx,0px));transition:color .18s,transform .3s var(--spring)}
+body.inapp #pill{right:auto;width:54px;transform:translate(var(--px,0px),calc(var(--n,0)*100%))}
+}
+body.inapp #micBadge{left:8px}
+body.inapp .hh:has(#forget){grid-auto-flow:row;grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+body.inapp .hh:has(#forget) .btn{white-space:normal;line-height:1.15}

@@ -1,8 +1,14 @@
 # your own key, apps and layout: never share
 config.json
 config.tmp
+# made on each PC: its private certificate, logs, phone reports
+tls/
+deck.log
+phone-report.txt
+sound-quiet.json
 __pycache__/
 *.pyc
 .venv/
 old/
 .ufw-ok
+design-plan-*.html

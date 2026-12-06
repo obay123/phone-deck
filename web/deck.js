@@ -24,10 +24,16 @@ const IC = {
   left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', up: 'M5 15l7-7 7 7', chart: 'M4 20V10M10 20V4M16 20v-7M21 20H3', space: 'M4 10v5h16v-5',
   bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', sun: 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.500L19 5', text: 'M5 6V4h14v2M12 4v16M9 20h6', web: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18', kb: 'M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10', hand: 'M7 12V6a1.5 1.5 0 0 1 3 0v5V4a1.5 1.5 0 0 1 3 0v7V5a1.5 1.5 0 0 1 3 0v8V9a1.5 1.5 0 0 1 3 0v6a6 6 0 0 1-6 6h-2c-3 0-4-2-7-7a1.5 1.5 0 0 1 3-2', timer: 'M12 6a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM12 10v4l3 2M9 2h6', screen: 'M3 4h18v12H3zM9 20h6', edit: 'M4 20h4L20 8l-4-4L4 16z', plus: 'M12 5v14M5 12h14', power: 'M12 3v9M6 7a8 8 0 1 0 12 0', sleep: 'M5 6h7l-7 9h7M15 12h5l-5 7h5', stop: 'M7 7h10v10H7z',
 };
+IC.folder = 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z';
+IC.home = 'M3 11l9-8 9 8M5 10v10h14V10';
 function svg(n) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');
   s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', IC[n] || IC.stop); s.append(p); return s;
 }
+/* write only when it changed: every write makes the phone lay out the page again */
+const txt = (e, v) => { v = String(v); if (e && e.textContent !== v) e.textContent = v; };
+const cls = (e, c, on) => { on = !!on; if (e && e.classList.contains(c) !== on) e.classList.toggle(c, on); };
+const prop = (e, k, v) => { v = String(v); if (e && e.style.getPropertyValue(k) !== v) e.style.setProperty(k, v); };
 function face(b, icon, name, emoji, img) {
   const i = el('span', 'i');
   if (img) { const m = el('img'); m.src = img; m.alt = ''; i.append(m); } else if (emoji) i.textContent = emoji; else i.append(svg(icon));
@@ -44,23 +50,23 @@ async function raw(path, body) {
   const o = { headers: { 'X-Key': KEY, 'Content-Type': 'application/json' } };
   if (body !== undefined) { o.method = 'POST'; o.body = JSON.stringify(body); }
   const r = await fetch(path, o);
-  if (r.status === 401) { $('#login').classList.add('on'); throw Error('key'); }
+  if (r.status === 401) { if (window.DeckApp) DeckApp.badKey(); else $('#login').classList.add('on'); throw Error('key'); }
   return r;
 }
 const api = async (p, b) => (await raw(p, b)).json();
 const send = (n, b) => instant(n, b || {}) || api('/api/do/' + n, b || {});
 /* ---------- instant input: one open line to the PC, no waiting for answers ---------- */
-const INSTANT = new Set(['touch', 'mouse', 'scroll', 'zoom', 'click', 'button', 'livetype']);
+const INSTANT = new Set(['touch', 'mouse', 'scroll', 'zoom', 'click', 'button', 'livetype', 'keyhold', 'pad', 'keys', 'media', 'volume', 'volstep', 'mute', 'mic']);
 let iws = null, iOk = false, iPong = 0, iWait = 1000, iTry = 0;
 const iSay = o => { if (iOk) iws.send(JSON.stringify(o)); };
-const iPage = () => !document.hidden && KEY && (page === 'screen' || page === 'pad');
+const iPage = () => !document.hidden && KEY && (page === 'deck' || page === 'screen' || page === 'pad' || !!window.padOpen);  /* deck keys use the open link too */
 function instant(n, b) {
   if (!iOk || !INSTANT.has(n) || iws.readyState !== 1) return null;
   iSay({ a: n, b }); return Promise.resolve({ ok: true });
 }
 function openInput() {
   if (iws || !iPage() || Date.now() < iTry) return;
-  const w = iws = new WebSocket(`ws://${location.host}/ws/input`);
+  const w = iws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/input`);
   w.onopen = () => w.send(JSON.stringify({ k: KEY }));
   w.onmessage = e => {
     if (iws !== w) return; const m = JSON.parse(e.data); iPong = Date.now();
@@ -86,7 +92,7 @@ async function act(n, b, ok) {
   } catch (e) { toast('PC not reachable', 1); return { ok: false }; }
 }
 $('#keyGo').onclick = () => { KEY = $('#keyIn').value.trim(); put('deckKey', KEY); $('#login').classList.remove('on'); boot(); };
-$('#forget').onclick = () => { KEY = ''; put('deckKey', ''); $('#login').classList.add('on'); };
+$('#forget').onclick = () => { if (window.DeckApp) return DeckApp.forget(); KEY = ''; put('deckKey', ''); $('#login').classList.add('on'); };
 
 /* ---------- dialogs ---------- */
 let sheetDone = () => {};
@@ -118,7 +124,7 @@ function go(p) {
   if (p !== 'screen') $('#app').classList.remove('imm');
   $('main').style.setProperty('--dir', ORDER.indexOf(p) >= ORDER.indexOf(page) ? 1 : -1);
   const far = p === 'screen' || p === 'pad'; if (far) put('deckRemote', remote = p); page = p;
-  const n = NAV.findIndex(([x]) => x === (far ? 'remote' : p)); $('#pill').style.setProperty('--n', n);
+  const n = NAV.findIndex(([x]) => x === (far ? 'remote' : p)); $('#pill').style.setProperty('--n', n); window.navCurve?.();
   $$('#nav button').forEach((b, i) => b.classList.toggle('on', i === n));
   $$('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p));
   document.body.classList.toggle('deckp', p === 'deck'); document.body.classList.toggle('remote', far);
@@ -129,20 +135,21 @@ $('#micBadge').append(svg('micoff'), el('span', '', 'Mic off'));
 face($('#toPad'), 'mouse', 'Mouse'); face($('#toScr'), 'screen', 'Screen'); $('#toPad').onclick = () => { buzz(8); go('pad'); }; $('#toScr').onclick = () => { buzz(8); go('screen'); };
 $$('[data-i]').forEach(b => b.append(svg(b.dataset.i)));
 async function horizontal() {
+  if (window.DeckApp) return DeckApp.landscape();
   try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) {}
   try { await screen.orientation.lock('landscape'); } catch (e) { if (portrait.matches) toast('Turn on auto-rotate, then turn the phone sideways', 1); }
   try { await navigator.wakeLock?.request('screen'); } catch (e) {}
 }
-$('#fsBtn').onclick = $('#fs2').onclick = () => document.fullscreenElement ? document.exitFullscreen() : horizontal();
+$('#fsBtn').onclick = $('#fs2').onclick = () => window.DeckApp ? toast(DeckApp.toggleTurn() ? 'Stays horizontal' : 'Turns with the phone') : document.fullscreenElement ? document.exitFullscreen() : horizontal();
 $('#turn').onclick = horizontal;
 
 /* ---------- keys ---------- */
-let hasSystem = false, apps = [], deck = [], custom = [], colors = {}, icons = {}, iconCol = {}, vkeys = [], st = {}, editing = false, smart = get('deckSmart') === '1', prof = null;
+let apps = [], deck = [], custom = [], colors = {}, icons = {}, iconCol = {}, vkeys = [], st = {}, editing = false, smart = get('deckSmart') === '1', prof = null;
 const K = (n, i, c) => ({ n, i, run: () => act('keys', { combo: c }) });
 const P = (n, i, c, q) => ({ n, i, danger: !!q, run: async () => { if (!q || await holdAsk(n + ' the PC?', q + ' Unsaved work in open apps is lost.', n)) return act('power', { cmd: c }); } });
 const CAT = {
   system: { n: 'Start system', i: 'rocket', run: async () => {
-    if (await ask('Start system', st.system_running ? 'It is already running. This stops it and starts it again.' : 'This runs your system file on the PC.', st.system_running ? 'Restart' : 'Start')) { const r = await act('start_system', {}, 'Starting system'); if (r?.ok && !st.system_running) setBusy('system', 60000); return r; } } },
+    if (await ask('Start system', st.system_running ? 'It is already running. This stops it and starts it again.' : 'This runs start-system.bat on the PC.', st.system_running ? 'Restart' : 'Start')) { const r = await act('start_system', {}, 'Starting system'); if (r?.ok && !st.system_running) setBusy('system', 60000); return r; } } },
   snip: K('Snip', 'snip', 'win+shift+s'), desktop: K('Desktop', 'desk', 'win+d'), alttab: K('Last window', 'swap', 'alt+tab'), taskview: K('Task view', 'view', 'win+tab'),
   copy: K('Copy', 'copy', 'ctrl+c'), paste: K('Paste', 'paste', 'ctrl+v'), undo: K('Undo', 'undo', 'ctrl+z'), save: K('Save', 'save', 'ctrl+s'),
   newtab: K('New tab', 'tab', 'ctrl+t'), closetab: K('Close tab', 'tabx', 'ctrl+w'), retab: K('Reopen tab', 'undo', 'ctrl+shift+t'),
@@ -156,7 +163,7 @@ const CAT = {
   restart: P('Restart', 'reload', 'restart', 'The PC restarts in 5 seconds.'), shutdown: P('Shut down', 'power', 'shutdown', 'The PC shuts down in 5 seconds.'), cancel: P('Cancel shutdown', 'stop', 'cancel'),
   timer: { n: 'Timer', i: 'timer', run: () => askTimer() }, output: { n: 'Sound output', i: 'vol', run: () => nextOutput() },
 };
-const DEF = () => [...(hasSystem ? ['system'] : []), ...apps.slice(0, 5).map(a => 'app:' + a.name), 'snip', 'desktop', 'alttab', 'taskview', 'copy', 'paste', 'undo', 'lock', 'screenoff',
+const DEF = ['system', 'snip', 'desktop', 'alttab', 'taskview', 'app:Brave', 'app:Cursor', 'app:Warp', 'app:Explorer', 'app:YouTube Music', 'copy', 'paste', 'undo', 'lock', 'screenoff',
   'newtab', 'closetab', 'retab', 'prevtab', 'nexttab', 'reload', 'f11', 'space', 'esc', 'save', 'dleft', 'dright', 'maxi', 'taskmgr', 'closewin'];
 const openApp = async (name, fresh) => { const r = await act('launch', { name, new: !!fresh }); if (!r?.ok) return r; toast(r.msg); if (st.running?.includes(name)) return r; setBusy('app:' + name, 4000); };
 function item(id) {
@@ -164,11 +171,15 @@ function item(id) {
     const n = id.slice(4), a = apps.find(x => x.name === n);
     return a ? { n, i: 'apps', e: a.icon, img: icons[n], run: () => openApp(n), hold: () => openApp(n, true) } : null;
   }
+  if (id.startsWith('go:')) {  /* a folder key: jumps to one of the deck's pages, like a Stream Deck folder */
+    const n = id.slice(3), home = groups()[0]?.name === n;
+    return { n: home ? 'Back' : n, i: home ? 'home' : 'folder', run: () => goPage(n) };
+  }
   if (id.startsWith('c:')) {
     const c = custom.find(x => x.id === id);
     return c ? { n: c.name, i: { keys: 'bolt', text: 'text', url: 'web', app: 'apps', wait: 'bolt', volume: 'vol', sound: 'vol', media: 'play' }[c.steps[0].t], e: c.icon, run: () => act('custom_run', { id }) } : null;
   }
-  return id === 'system' && !hasSystem ? null : CAT[id] || null;
+  return CAT[id] || null;
 }
 
 /* smart actions: the toolbar follows the program in front on the PC */
@@ -220,7 +231,7 @@ function busyDone(id) {
 }
 const FAM = {}, FAMS = [['win', 'Windows', 'snip desktop taskview alttab maxi dleft dright taskmgr closewin'], ['edit', 'Edit', 'copy paste undo save space esc'], ['web', 'Browser', 'newtab closetab retab prevtab nexttab reload f11'], ['pow', 'PC', 'lock screenoff sleep restart shutdown cancel'], ['snd', 'Sound', 'play next prev mute mic output timer']];
 FAMS.forEach(([f, , l]) => l.split(' ').forEach(id => FAM[id] = f)); FAM.system = 'sys';
-const tint = id => colors[id] ? '' : id.startsWith('app:') ? iconCol[id.slice(4)] || 'var(--mist)' : id.startsWith('c:') ? 'var(--sys)' : `var(--${FAM[id] || 'mist'})`;
+const tint = id => window.xTint?.(id) || (colors[id] ? '' : id.startsWith('app:') ? iconCol[id.slice(4)] || 'var(--mist)' : id.startsWith('c:') ? 'var(--sys)' : `var(--${FAM[id] || 'mist'})`);
 function live(b, id, it) {
   let n = it.n, i = it.i, s = ''; const a = st.audio || {}, run = id.startsWith('app:') && !!st.running?.includes(id.slice(4));
   b.classList.toggle('run', run || (id === 'system' && !!st.system_running)); if (run || (id === 'system' && st.system_running)) busyDone(id);
@@ -277,19 +288,24 @@ function drawDeck() {
   const gs = groups(), keys = $('#keys'), sc = keys.scrollLeft, top = keys.scrollTop; let cols = 0, n = 0; tabsAt = [];
   keys.replaceChildren(); keys.classList.toggle('editing', editing);
   gs.forEach(grp => {
-    const list = editing || grp.keys.length < 10 ? [...grp.keys, { add: grp.end }] : grp.keys; tabsAt.push(cols);
+    const list = editing || grp.keys.length < 14 ? [...grp.keys, { add: grp.end }] : grp.keys; tabsAt.push(cols);
     if (portrait.matches && gs.length > 1) keys.append(el('div', 'ptitle', grp.name));
-    /* 4 by 3 places on each screen; the system key takes two */
+    /* 5 by 3 places on each screen, like a Stream Deck (4 across when upright); the system key takes two */
+    const per = portrait.matches ? 12 : 15;
     const pages = [[]]; let used = 0;
-    list.forEach(k => { const w = k.id === 'system' ? 2 : 1; if (used + w > 12) { pages.push([]); used = 0; } pages.at(-1).push(k); used += w; });
-    const cells = pages.length > 1 ? 12 : used;
+    list.forEach(k => { const w = k.id === 'system' ? 2 : 1; if (used + w > per) { pages.push([]); used = 0; } pages.at(-1).push(k); used += w; });
+    const cells = pages.length > 1 ? per : used;
     pages.forEach(p => {
-      const g = el('div', 'kp'); cols++; g.style.setProperty('--r', cells <= 8 ? 2 : 3); g.classList.toggle('r3', cells > 8);
+      const g = el('div', 'kp'); cols++; g.style.setProperty('--r', cells <= per - 5 ? 2 : 3); g.classList.toggle('r3', cells > per - 5);
       p.forEach(k => {
         let b;
         if (k.add != null) { b = el('button', 'key add'); face(b, 'plus', 'Add app'); b.onclick = () => pick('d', null, k.add); } else b = keyFor('d', k);
-        b.style.setProperty('--i', n++ % 12); g.append(b);
+        b.style.setProperty('--i', n++ % per); g.append(b);
       });
+      /* the rest of the grid shows as dark empty keys, like a real Stream Deck */
+      const usedC = p.reduce((t, k) => t + (k.id === 'system' ? 2 : 1), 0), cols4 = portrait.matches ? 4 : 5;
+      const slots = portrait.matches ? Math.ceil(usedC / 4) * 4 : (cells <= per - 5 ? 2 : 3) * cols4;
+      for (let e = usedC; e < slots; e++) g.append(el('i', 'ek'));
       keys.append(g);
     });
   });
@@ -398,13 +414,14 @@ async function editKey(list, x) {
 async function pick(list, x, at) {
   const f = el('div', 'build'), q = el('input'), g = el('div', 'agrid'); q.type = 'text'; q.placeholder = list === 'd' ? 'Search your apps and programs' : 'Search actions'; q.autocapitalize = 'off'; f.append(q, g);
   let names = null;
-  const L = list === 'b' ? bar : deck, own = [...apps.map(a => 'app:' + a.name), ...custom.map(c => c.id)], cat = Object.keys(CAT);
+  const L = list === 'b' ? bar : deck, own = [...apps.map(a => 'app:' + a.name), ...custom.map(c => c.id), ...(window.extraKeys ? extraKeys() : [])], cat = Object.keys(CAT);
   const show = () => {
     const s = q.value.trim().toLowerCase(), hit = n => n.toLowerCase().includes(s), g2 = [];
     const put1 = (icon, n, v, e, im, f1) => { const b = face(el('button', 'key'), icon, n, e, im); if (f1) b.style.setProperty('--f', f1); b.onclick = () => sheetDone(v); g2.push(b); };
     const sec = (title, l) => { l = l.filter(id => item(id) && hit(item(id).n) && !L.includes(id)); if (l.length) { g2.push(el('h4', '', title)); l.forEach(id => { const it = item(id); put1(it.i, it.n, id, it.e, it.img, tint(id)); }); } };
     if (!s) { put1('plus', 'Make your own', 'new'); if (list === 'd') put1('web', 'Website or file', 'man'); }
     if (list === 'd') sec('Your apps and keys', own);
+    if (list === 'd' && groups().length > 1) sec('Folders: open a page', groups().map(g => 'go:' + g.name));
     sec('Actions', list === 'd' ? (s ? cat : cat.filter(id => id === 'system')) : cat);
     if (list === 'b') sec('Your apps and keys', own);
     if (list === 'd') {
@@ -424,6 +441,12 @@ async function pick(list, x, at) {
   if (!id) return;
   if (x == null) L.splice(at ?? L.length, 0, id); else L[x] = id;
   await saveDeck(); toast(item(id)?.n + ' added');
+}
+function goPage(name) {
+  const gi = groups().findIndex(g => g.name === name); if (gi < 0) return toast('That page is gone', 1);
+  buzz(8);
+  if (portrait.matches) $$('#keys .ptitle')[gi]?.scrollIntoView({ behavior: 'smooth' });
+  else $('#keys').scrollTo({ left: tabsAt[gi] * colW(), behavior: 'smooth' });
 }
 async function reloadApps() { try { apps = (await api('/api/apps')).apps; loadIcons(); } catch (e) {} }
 
@@ -520,10 +543,11 @@ function jump(d) {
 seek.oninput = () => { sDrag = true; paint(seek); $('#tP').textContent = fmt(seek.value); };
 seek.onchange = async () => { pos = +seek.value; posAt = Date.now(); await act('media', { cmd: 'seek', value: pos }); setTimeout(() => sDrag = false, 700); };
 function tick() {
-  const d = new Date(), c = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); $('#clock').textContent = $('#clock2').textContent = c;
-  $('#day').textContent = d.toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' });
-  document.body.classList.toggle('night', looks.night && (d.getHours() >= 22 || d.getHours() < 7));
-  if (!sDrag && st.media) { seek.value = now(); paint(seek); $('#tP').textContent = fmt(now()); }
+  if (document.hidden) return;
+  const d = new Date(), c = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  if ($('#clock').textContent !== c) { txt($('#clock'), c); txt($('#clock2'), c); txt($('#day'), d.toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })); }
+  cls(document.body, 'night', looks.night && (d.getHours() >= 22 || d.getHours() < 7));
+  if (!sDrag && st.media && page === 'deck') { const v = Math.floor(now()); if (+seek.value !== v) { seek.value = v; paint(seek); } txt($('#tP'), fmt(v)); }
 }
 setInterval(tick, 1000);
 const playerName = id => { const n = id.replace(/^.*!/, '').replace(/\.exe$/i, '').split(/[._]/)[0]; return n || id; };
@@ -571,7 +595,7 @@ async function loadArt(k) {
 function fader(n, label, o = {}) {
   const min = o.min || 0; let v = 0, p = null;
   n.replaceChildren(el('div', 'lv'), el('div', 'tk'), el('div', 'hd'), el('b', '', '–')); n.setAttribute('role', 'slider'); n.setAttribute('aria-label', label); n.setAttribute('aria-valuemin', min); n.setAttribute('aria-valuemax', 100); n.tabIndex = 0;
-  n.set = x => { v = Math.max(min, Math.min(100, Math.round(x))); n.style.setProperty('--v', v / 100); n.lastChild.textContent = v; n.setAttribute('aria-valuenow', v); };
+  n.set = x => { v = Math.max(min, Math.min(100, Math.round(x))); if (n.getAttribute('aria-valuenow') === String(v)) return; n.style.setProperty('--v', v / 100); n.lastChild.textContent = v; n.setAttribute('aria-valuenow', v); };
   const move = x => { const w = v; n.set(x); if (v === w) return; if (v === min || v === 100) buzz(15); else if ((v / 10 | 0) !== (w / 10 | 0)) buzz(4); o.input?.(v); };
   const at = e => { const r = n.getBoundingClientRect(); move((o.flat && portrait.matches ? (e.clientX - r.left - 10) / (r.width - 20) : 1 - (e.clientY - r.top - 10) / (r.height - 20)) * 100); };
   n.onpointerdown = e => { if (p !== null) return; p = e.pointerId; n.drag = true; n.setPointerCapture(p); buzz(8); at(e); };
@@ -593,30 +617,30 @@ async function refresh() {
   try {
     const s = await api('/api/status?a=' + alertSeen); if (me !== seq) return;
     s.media = s.media && s.media.title !== undefined ? s.media : null; st = s;
-    $('#dot').classList.add('on'); $('#host').textContent = s.host; $('#conn').textContent = 'Connected to ' + s.host; lost = 0;
-    const back = document.body.classList.contains('off'); document.body.classList.remove('off');
+    cls($('#dot'), 'on', 1); txt($('#host'), s.host); txt($('#conn'), 'Connected to ' + s.host); lost = 0;
+    const back = document.body.classList.contains('off'); cls(document.body, 'off', 0);
     if (back || !waved) { waved = true; $('#p-deck').classList.add('boot'); setTimeout(() => $('#p-deck').classList.remove('boot'), 1100); if (back) toast('Connected again' + (Date.now() - lostAt > 60000 ? ' after ' + Math.round((Date.now() - lostAt) / 60000) + ' min' : '')); }
     const x = s.stats, a = s.audio, m = s.media;
-    const vit = (id, v, t) => { $('#' + id).style.setProperty('--v', v / 100); $('#' + id + ' b').textContent = t; };
-    vit('vCpu', x.cpu, Math.round(x.cpu) + '%'); vit('vRam', x.ram, Math.round(x.ram) + '%'); $('#vBat').style.display = x.battery != null ? '' : 'none'; if (x.battery != null) vit('vBat', x.battery, x.battery + '%'); $('#vBat').classList.toggle('chg', !!x.plugged);
-    const low = x.battery != null && !x.plugged && x.battery <= 20; $('#vBat').classList.toggle('low', low); 
-    if (a.volume != null && !vBusy) showVol(a.volume); vs.classList.toggle('muted', !!a.muted); document.body.classList.toggle('micoff', !!a.mic_muted);
+    const vit = (id, v, t) => { prop($('#' + id), '--v', v / 100); txt($('#' + id + ' b'), t); };
+    vit('vCpu', x.cpu, Math.round(x.cpu) + '%'); vit('vRam', x.ram, Math.round(x.ram) + '%'); if ($('#vBat').style.display !== (x.battery != null ? '' : 'none')) $('#vBat').style.display = x.battery != null ? '' : 'none'; if (x.battery != null) vit('vBat', x.battery, x.battery + '%'); $('#vBat').classList.toggle('chg', !!x.plugged);
+    const low = x.battery != null && !x.plugged && x.battery <= 20; $('#vBat').classList.toggle('low', low);
+    if (a.volume != null && !vBusy) showVol(a.volume); cls(vs, 'muted', a.muted); cls(document.body, 'micoff', a.mic_muted);
     live($('#kMute'), 'mute', CAT.mute); live($('#kMic'), 'mic', CAT.mic);
     const N = $('#now'), was = N.classList.contains('mus'); N.classList.toggle('mus', !!m); N.classList.toggle('playing', !!m?.playing); if (was !== !!m) ambience();
-    if (m) { const t = m.title || 'Unknown'; if ($('#mTt').textContent !== t) { $('#mTt').textContent = t; if (was) $('#mTt').animate([{ transform: 'translateX(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300); } $('#mA').textContent = m.artist || m.app; }
-    $('#c-play').replaceChildren(svg(m?.playing ? 'pause' : 'play'));
-    if (m) { if (!sDrag) { pos = m.position; posAt = Date.now(); seek.max = Math.max(1, Math.round(m.duration)); } $('#tD').textContent = fmt(m.duration); }
-    else { seek.value = 0; paint(seek); $('#tP').textContent = $('#tD').textContent = '0:00'; }
-    seek.disabled = !m?.duration; tick();
+    if (m) { const t = m.title || 'Unknown'; if ($('#mTt').textContent !== t) { $('#mTt').textContent = t; if (was) $('#mTt').animate([{ transform: 'translateX(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300); } txt($('#mA'), m.artist || m.app); }
+    { const pb = $('#c-play'), ic = m?.playing ? 'pause' : 'play'; if (pb.dataset.ic !== ic) { pb.dataset.ic = ic; pb.replaceChildren(svg(ic)); } }
+    if (m) { if (!sDrag) { pos = m.position; posAt = Date.now(); seek.max = Math.max(1, Math.round(m.duration)); } txt($('#tD'), fmt(m.duration)); }
+    else if ($('#tD').textContent !== '0:00' || +seek.value) { seek.value = 0; paint(seek); txt($('#tP'), '0:00'); txt($('#tD'), '0:00'); }
+    if (seek.disabled !== !m?.duration) seek.disabled = !m?.duration; tick();
     if (webV && s.web && s.web !== webV) $('#upd').style.display = ''; webV = webV || s.web;
-    $('#tmr').textContent = s.timer != null ? fmt(s.timer) : '';
+    txt($('#tmr'), s.timer != null ? fmt(s.timer) : '');
     if (timerDone != null && s.timer_done > timerDone) { buzz([400, 200, 400, 200, 400]); sheet('Time is up', '', null, [['OK', 1, 'go']]); }
     timerDone = s.timer_done ?? null;
     gotAlerts(s);
     const k = m ? m.title + '|' + m.artist : ''; if (k !== artKey) loadArt(k);
     if (profile() !== prof) drawActs();
     $$('#p-deck .key[data-id]').forEach(b => { const it = item(b.dataset.id); if (it) live(b, b.dataset.id, it); });
-  } catch (e) { if (me === seq && e.message !== 'key' && ++lost > 1) { $('#dot').classList.remove('on'); if (!document.body.classList.contains('off')) { document.body.classList.add('off'); lostAt = Date.now(); if (alertsOn.net) { buzz([300, 150, 300, 150, 300]); remember({ kind: 'net', title: 'Lost the connection to the PC', body: 'The phone or the PC left the Wi-Fi.', at: Date.now() / 1000 }); } else buzz(40); } $('#host').textContent = 'Not connected'; $('#conn').textContent = 'Not connected'; $('#lost').textContent = 'Lost the PC. Looking for it… Is Wi-Fi on, on both?'; } }
+  } catch (e) { if (me === seq && e.message !== 'key' && ++lost > 1) { $('#dot').classList.remove('on'); if (!document.body.classList.contains('off')) { document.body.classList.add('off'); lostAt = Date.now(); if (alertsOn.net) { buzz([300, 150, 300, 150, 300]); remember({ kind: 'net', title: 'Lost the connection to the PC', body: 'The phone or the PC left the Wi-Fi.', at: Date.now() / 1000 }); } else buzz(40); } $('#host').textContent = 'Not connected'; $('#conn').textContent = 'Not connected'; $('#lost').textContent = 'Looking for your PC… Same Wi-Fi or hotspot?'; window.DeckApp?.lost(); } }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); if (document.fullscreenElement) navigator.wakeLock?.request('screen').catch(() => {}); } });
 addEventListener('resize', markDot);
@@ -624,7 +648,7 @@ addEventListener('resize', markDot);
 /* ---------- apps ---------- */
 async function boot() {
   if (!KEY) return $('#login').classList.add('on');
-  try { const r = await api('/api/apps'); apps = r.apps; hasSystem = !!r.system; custom = r.custom || []; colors = r.colors || {}; vkeys = r.keys || []; splitDeck(r.deck || DEF());
+  try { const r = await api('/api/apps'); apps = r.apps; custom = r.custom || []; colors = r.colors || {}; vkeys = r.keys || []; splitDeck(r.deck || DEF);
     if (!r.keys) sheet('Restart the PC server', 'The PC is running an older version. Close the Phone Deck window on the PC and run start-deck.bat (start-deck.sh on Linux) again, then reload this page.', null, [['Reload', 1, 'go']]).then(() => location.reload());
     loadIcons(); drawKeys(); if (get('deckDock') === '1') dock(true); refresh(); }
   catch (e) { if (e.message !== 'key') setTimeout(boot, 3000); }
@@ -828,7 +852,12 @@ $('#zBtn').onclick = () => { buzz(8); zoomTo(view.z % 3 + 1); if (view.z === 2) 
 face($('#zBtn'), 'zoom', '1x'); face($('#panBtn'), 'hand', 'Move'); $('#panBtn').disabled = true;
 $('#panBtn').onclick = () => { buzz(8); setPan(!panning); };
 face($('#immBtn'), 'full', 'Full'); $('#immBtn').onclick = () => { buzz(8); imm(!$('#app').classList.contains('imm')); };
-function imm(v) { $('#app').classList.toggle('imm', v); $('#immBtn').classList.toggle('on', v); if (v && !document.fullscreenElement) horizontal(); wakeSide(); }
+function imm(v) {
+  $('#app').classList.toggle('imm', v); $('#immBtn').classList.toggle('on', v); if (v && !document.fullscreenElement) horizontal(); wakeSide();
+  /* the phone's video player can lose the picture when its size changes, and stays black until the PC sends a whole picture
+     (rare on a still screen): restart the stream once the new size has settled */
+  clearTimeout(imm.t); imm.t = setTimeout(() => { if (isLive) vidRestart(); }, 450);
+}
 /* in full view the buttons fade; a touch beside the picture brings them back */
 let sideT; function wakeSide() { const s = $('#scrSide'); s.classList.remove('faded'); clearTimeout(sideT); sideT = setTimeout(() => s.classList.add('faded'), 3000); }
 $('#scrSide').addEventListener('pointerdown', wakeSide);
@@ -845,6 +874,7 @@ async function screenLoop() {
 }
 /* ---------- live video (H.264); falls back to single pictures when it cannot play ---------- */
 const vid = $('#vid'), box = $('#scrBox'); let vFail = 0, isLive = false, cur = [0, 0, 0], lagMs = 0;
+let vidRestart = () => {};
 /* video only on a quick link; on a slow one it would choke the whole deck */
 async function fastLink() {
   const t = [];
@@ -858,7 +888,7 @@ setLight(light);
 $('#vidBtn').onclick = () => { buzz(8); setLight(!light); put('deckLight', light ? '1' : '0'); vFail = 0; toast(light ? 'Light: fewer pictures, less data' : 'Smooth: video up to 60 fps'); };
 function liveVideo() {
   return new Promise(done => {
-    const ms = new MediaSource(), url = URL.createObjectURL(ms), q = [], ws = new WebSocket(`ws://${location.host}/ws/video`), born = Date.now();
+    const ms = new MediaSource(), url = URL.createObjectURL(ms), q = [], ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/video`), born = Date.now();
     let sb = null, got = 0, worked = false, over = false, inApp = 0, last = Date.now(), jumped = 0, broke = false;
     ws.binaryType = 'arraybuffer'; vid.src = url;
     const end = () => {
@@ -866,6 +896,7 @@ function liveVideo() {
       vid.onerror = null; vid.removeAttribute('src'); vid.load(); URL.revokeObjectURL(url); done(worked && !broke);
     };
     const no = () => { vFail = 9; broke = true; end(); };
+    vidRestart = () => { if (!over) { worked = true; end(); } };   /* start again: a new stream begins with a whole picture */
     const pump = () => {
       if (over || !sb || sb.updating || !q.length) return;
       const a = q.splice(0); inApp = a.filter(x => !x.init).length;
@@ -889,7 +920,7 @@ function liveVideo() {
     ws.onclose = end; vid.onerror = end;
     ws.onmessage = async e => {
       last = Date.now();
-      if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.err) { if (m.err === 'slow') toast('Slow connection: using the light screen'); no(); } return; }
+      if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.err === 'switch') { worked = true; return end(); } if (m.err) { if (m.err === 'slow') toast('Slow connection: using the light screen'); no(); } return; }
       const u = new Uint8Array(e.data), init = u[4] === 0x66 && u[5] === 0x74;
       q.push({ d: e.data, init }); /* before any await, so the order stays */
       if (init && !sb) {
@@ -1048,6 +1079,7 @@ $('#fileOpen').onclick = () => act('open_uploads', {}, 'Folder opened on the PC'
 
 async function download(action, body, msg) {
   const r = await act(action, body); if (!r?.ok) return;
+  if (window.DeckApp) { DeckApp.download(r.url); return toast(msg); }
   const a = el('a'); a.href = r.url; a.download = ''; document.body.append(a); a.click(); a.remove(); toast(msg);
 }
 face($('#shotBtn'), 'save', 'Shot'); $('#shotBtn').onclick = () => download('get_screenshot', {}, 'Screenshot saved to the phone');
@@ -1117,3 +1149,51 @@ setInterval(() => { if (page === 'more' && alHist.length) drawAlerts(); }, 30000
 
 go('deck'); boot(); startInput();
 (async function loop() { if (!document.hidden) await refresh(); setTimeout(loop, page === 'screen' ? 4000 : 1500); })();
+
+/* ---------- inside the Android app ---------- */
+window.deckBack = () => {
+  if ($('#sheet').classList.contains('on')) { sheetDone(null); return true; }
+  if (page !== 'deck') { go('deck'); return true; }
+  return false;
+};
+if (window.DeckApp) {
+  document.body.classList.add('inapp');
+  const vb = el('button', 'btn'), say = () => vb.textContent = 'Volume buttons: ' + (DeckApp.volumeKeys(-1) ? 'PC' : 'phone');
+  vb.onclick = () => { buzz(8); DeckApp.volumeKeys(DeckApp.volumeKeys(-1) ? 0 : 1); say(); }; say(); $('#forget').before(vb);
+  setTimeout(() => fetch('/api/report', { method: 'POST', headers: { 'X-Key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: (DeckApp.info ? DeckApp.info() : 'old app, no info') + '\npage ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio + ' screen ' + screen.width + 'x' + screen.height + ' cut ' + (DeckApp.cutout ? DeckApp.cutout() : '-') }) }).catch(() => {}), 1500);
+  if (DeckApp.info) { const si = el('button', 'btn', 'Screen report'); si.onclick = () => { si.style.whiteSpace = 'pre-wrap'; si.style.textAlign = 'left'; si.style.fontSize = '12px'; si.textContent = DeckApp.info() + '\npage ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio + ' cut ' + DeckApp.cutout(); }; $('#forget').before(si); }
+  $('#fs2').textContent = 'Turn lock';
+}
+
+/* ---------- inside the app: bend the left buttons around the camera ---------- */
+if (window.DeckApp?.cutout) {
+  let holes = [];
+  const app = $('#app'), nav = $('#nav');
+  window.navCurve = () => {
+    const W = innerWidth, side = innerWidth > innerHeight;
+    app.style.removeProperty('--grow'); app.style.paddingRight = app.style.paddingTop = '';
+    const btns = [...nav.querySelectorAll('button')];
+    btns.forEach(b => b.style.removeProperty('--dx'));
+    let grow = 0, dxs = btns.map(() => 0);
+    for (const [l, t, r, b] of holes) {
+      if (!side) { if (t < 60) app.style.paddingTop = b + 'px'; continue; }   // upright phone: keep the top clear
+      if (l > W * 0.6) { app.style.paddingRight = (W - l + 4) + 'px'; continue; }
+      if (r > W * 0.3) continue;
+      continue;   // camera on the left: the buttons simply sit under it (the user chose space over the curve)
+      // Android reserves a wider strip than the lens itself: stay 8px inside it (the highlight starts 7px from the edge)
+      const cy = (t + b) / 2, need = Math.max(0, r - 8 - 7);
+      btns.forEach((x, i) => {
+        const q = x.getBoundingClientRect(), R = q.height * 1.25 + (b - t) / 2;
+        const k = Math.min(1, Math.abs(q.top + q.height / 2 - cy) / R);
+        dxs[i] = Math.max(dxs[i], need * (1 + Math.cos(Math.PI * k)) / 2);
+      });
+    }
+    btns.forEach((x, i) => { x.style.setProperty('--dx', dxs[i].toFixed(1) + 'px'); grow = Math.max(grow, dxs[i]); });
+    app.style.setProperty('--grow', grow.toFixed(1) + 'px');
+    const n = +getComputedStyle($('#pill')).getPropertyValue('--n') || 0;
+    $('#pill').style.setProperty('--px', (dxs[n] || 0).toFixed(1) + 'px');
+  };
+  window.onCutout = h => { holes = h || []; navCurve(); };
+  addEventListener('resize', () => navCurve());
+  try { onCutout(JSON.parse(DeckApp.cutout())); } catch (e) { }
+}

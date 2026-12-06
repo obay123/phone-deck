@@ -1,0 +1,158 @@
+/* Phone Deck - "Stream Deck" look.
+   Square matte keys with a lit screen inside, a strict grid, flat dark panels with a thin rim.
+   Loaded after deck.css and extras.css; remove its <link> in index.html to get the old look back. */
+:root{
+  --bed:#07080b;--cap1:#1b1e26;--cap2:#121419;--edge:#000;--line:#2b2f3a;--panel:#111318;--well:#0a0b0e;
+  --rim:#23262f;--rim2:#2e323d;--face:#0d0f13;--rad:12px;--radP:16px}
+
+/* Kept cheap for phones: no filter effects and no blurred shadows on keys (they made scrolling heavy). */
+.boot .key{animation:none}
+/* ---------- frame ---------- */
+html,body{overflow:clip}
+#app{overflow:clip}  /* the hidden mic badge sat below the screen and let the page jump */
+#app{background:radial-gradient(70% 120% at 0 100%,color-mix(in oklab,var(--amb) 16%,transparent),transparent 70%),var(--bed)}
+nav{gap:6px;padding:8px 8px calc(8px + var(--rb,0px))}
+nav button{border-radius:var(--rad);background:var(--face);box-shadow:inset 0 0 0 1px var(--rim);font-size:11px;letter-spacing:.02em;gap:4px;z-index:1}
+nav button.on{background:color-mix(in oklab,var(--amb) 30%,var(--face));box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--amb) 70%,#fff 10%)}
+nav svg{font-size:21px}
+nav .on svg{transform:none}
+#pill{display:none}
+#micBadge{border-radius:var(--rad)}
+
+/* ---------- keys: a bezel with a lit screen ---------- */
+.key{border-radius:var(--rad);padding:6px 5px 7px;gap:5px;font:600 12px/1.1 var(--disp);letter-spacing:.01em;color:#eceef3;
+  background:linear-gradient(color-mix(in oklab,var(--f) 22%,#1c1f27),color-mix(in oklab,var(--f) 5%,var(--face)) 75%);
+  box-shadow:inset 0 0 0 1px var(--rim2),0 2px 0 #000;
+  transition:transform .16s var(--out),opacity .2s}
+.key .i{font-size:30px}
+.key .i img{width:40px;height:40px;padding:0;border-radius:9px;background:none}
+.key .n{-webkit-line-clamp:1;overflow-wrap:normal;white-space:nowrap;text-overflow:ellipsis;display:block;opacity:.92}
+.key:active,.key.dn{transform:scale(.93);box-shadow:inset 0 0 0 2px color-mix(in oklab,var(--f) 75%,#fff);transition-duration:.05s}
+.key.w2{gap:14px;font-size:16px;padding:6px 16px}
+.key.w2 .n{-webkit-line-clamp:2;white-space:normal;display:-webkit-box}
+.key.w2 .i{font-size:32px}
+.key.run::after{left:auto;right:8px;top:8px;bottom:auto;width:7px;height:7px;margin:0;border-radius:50%}
+.key.on{background:linear-gradient(color-mix(in oklab,var(--amb) 55%,#1c1f27),color-mix(in oklab,var(--amb) 20%,var(--face)) 75%);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--amb) 80%,#fff 15%),0 2px 0 #000}
+.key.good{background:linear-gradient(color-mix(in oklab,var(--ok) 40%,#1c1f27),var(--face) 75%)}
+.key.cut{background:linear-gradient(color-mix(in oklab,var(--bad) 36%,#1c1f27),color-mix(in oklab,var(--bad) 10%,var(--face)) 75%)}
+.key.busy::before{border-radius:var(--rad)}
+.key.add{background:var(--well);box-shadow:inset 0 0 0 1px var(--rim);color:var(--mist)}
+.key.add .i{font-size:24px}
+.key.drop{box-shadow:inset 0 0 0 2px var(--bone)}
+.x i{background:var(--bad);color:#200}
+
+/* ---------- deck page ---------- */
+#p-deck{gap:10px 10px}
+.kp{grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.now{border-radius:var(--radP);background:var(--panel);box-shadow:inset 0 0 0 1px var(--rim)}
+.now .art{display:none}  /* a big blurred copy of the cover: slow to draw on phones, barely visible */
+.cover{border-radius:10px;box-shadow:inset 0 0 0 1px #ffffff14}
+.ctl .big{border-radius:var(--rad);background:var(--bone)}
+.ctl button:not(.big){border-radius:10px}
+.vit i,.vit i::after{border-radius:2px}
+#tabs button{border-radius:10px;background:var(--face);box-shadow:inset 0 0 0 1px var(--rim);min-height:36px;font-size:13px}
+#tabs .on{background:color-mix(in oklab,var(--amb) 30%,var(--face));box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--amb) 70%,#fff 10%);color:var(--bone)}
+#dots i{border-radius:1px}#dots i.on{border-radius:2px}
+.side{gap:9px}
+.side .key{border-radius:var(--rad)}
+.slot{border-radius:var(--radP);background:var(--well);box-shadow:inset 0 0 0 1px var(--rim),inset 0 3px 8px #000c}
+.slot .lv{background:linear-gradient(color-mix(in oklab,var(--amb) 55%,#fff 10%),color-mix(in oklab,var(--amb) 30%,transparent))}
+.slot .hd{border-radius:5px;left:7px;right:7px;height:18px}
+.dock{border-radius:var(--radP);background:var(--panel);box-shadow:inset 0 0 0 1px var(--rim)}
+#smartBtn{border-right-color:var(--rim)}#editBtn{border-left-color:var(--rim)}
+#editBtn.on{border-radius:0 var(--radP) var(--radP) 0}
+#acts .key{border-radius:10px;flex-basis:72px}
+#acts .key .i{font-size:22px}
+#acts .key .i img{width:28px;height:28px}
+
+/* ---------- panels, cards, lists ---------- */
+.card,.tile,.list,.chip{border-radius:var(--radP);background:var(--panel);box-shadow:inset 0 0 0 1px var(--rim)}
+.card h2,.tile .th,.agrid h4,.build h4{text-transform:uppercase;letter-spacing:.08em;font-size:11.5px;color:#8d93a6}
+.tile .th b{text-transform:none;letter-spacing:0;font-size:20px}
+.row+.row{border-top-color:var(--rim)}
+.cw,.disk .track{border-radius:2px}.cw i{border-radius:2px 2px 0 0}.disk .track i{border-radius:0 2px 2px 0}
+.seg{border-radius:var(--rad);background:var(--well);box-shadow:inset 0 0 0 1px var(--rim)}
+.seg button{border-radius:9px}
+.seg .on{background:color-mix(in oklab,var(--amb) 34%,var(--cap1));box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--amb) 65%,#fff 10%)}
+
+/* ---------- buttons, fields ---------- */
+.btn{border-radius:10px;background:var(--cap1);box-shadow:inset 0 0 0 1px var(--rim2),0 2px 0 #000}
+.btn:active{background:#262a34;transform:scale(.95)}
+.btn.go{background:var(--bone);color:var(--bed);box-shadow:0 2px 0 #000}
+.btn.on{background:color-mix(in oklab,var(--amb) 40%,var(--cap1));box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--amb) 75%,#fff 10%),0 2px 0 #000}
+.btn.sure{box-shadow:0 2px 0 #000}
+input[type=text],textarea,select{border-radius:10px;background:var(--well);box-shadow:inset 0 0 0 1px var(--rim)}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:2px}
+input[type=range]::-webkit-slider-thumb{border-radius:4px;width:14px;height:20px;margin-top:-7.5px}
+.tgl i{border-radius:7px;background:var(--well);box-shadow:inset 0 0 0 1px var(--rim2)}
+.tgl i::after{border-radius:5px}
+.tgl.on i{background:color-mix(in oklab,var(--amb) 70%,#fff 5%);box-shadow:none}
+.sw{border-radius:10px}
+.hold{border-radius:var(--rad);background:var(--cap1);box-shadow:inset 0 0 0 1px var(--rim2)}
+
+/* ---------- sound ---------- */
+.ch{background:var(--panel);border-radius:var(--radP);box-shadow:inset 0 0 0 1px var(--rim);padding:8px 6px 8px;flex-basis:96px}
+.ch .slot{width:64px}
+.ch .key{border-radius:10px}
+.xchip{border-radius:10px}
+.xchip.add{box-shadow:inset 0 0 0 1px var(--rim2)}
+
+/* ---------- remote ---------- */
+#scrBox{border-radius:var(--radP);box-shadow:inset 0 0 0 1px var(--rim)}
+.scrSide .key{border-radius:10px;font-size:11.5px}
+#pad,#strip{border-radius:var(--radP);background:var(--well);box-shadow:inset 0 0 0 1px var(--rim),inset 0 3px 10px #000b}
+#pad{background-image:radial-gradient(#ffffff0d 1px,transparent 1.2px);background-size:16px 16px}
+.padside .key{border-radius:10px}
+#gpad{background:var(--bed)}
+.gp{background:linear-gradient(#23262f,var(--face));box-shadow:inset 0 0 0 1px var(--rim2),0 3px 0 #000}
+.gp.sh,.gp.sm{border-radius:var(--rad)}
+
+/* ---------- tools ---------- */
+.tools{gap:10px}
+.xcard .xl{grid-template-columns:minmax(0,1fr)}
+.xcard .row{flex-wrap:wrap}
+.xcard .row .m{flex:1 1 130px}
+.pgrid{gap:9px;grid-auto-rows:auto;flex:none;align-content:start}
+.pgrid .key{aspect-ratio:1;max-height:96px;width:100%;justify-self:center}
+.pgrid .key{border-radius:10px}
+
+/* ---------- sheets, notes ---------- */
+#sheet{background:#000000c4}
+#sheet .in{background:var(--panel);border-radius:20px;box-shadow:inset 0 0 0 1px var(--rim2)}
+.agrid .key{height:88px}
+#toast{border-radius:var(--rad)}
+#lost{border-radius:var(--rad);background:var(--panel);box-shadow:inset 0 0 0 1px var(--rim2)}
+#upd{border-radius:var(--rad)}
+#login{background:radial-gradient(70% 100% at 0 100%,color-mix(in oklab,var(--amb) 30%,transparent),transparent 70%),var(--bed)}
+
+/* ---------- upright phone: 4 across, the nav is a row of keys ---------- */
+@media (orientation:portrait){
+  nav{gap:6px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--rim)}
+  nav button{min-height:0}
+  #keys .key{height:auto;aspect-ratio:1}
+  #keys .key.w2{aspect-ratio:auto}
+  .now{height:auto}
+}
+/* ---------- Actions open: keys shrink but stay icon over name ---------- */
+@media (max-height:430px) and (orientation:landscape){
+  .open .kp .key,.open .r3 .key,.open .r3 .key.w2{grid-auto-flow:row!important;justify-content:center;align-items:center;gap:2px!important;padding:3px 4px!important}
+  .open .kp .key .n,.open .r3 .key .n{text-align:center;font-size:10.5px;-webkit-line-clamp:1;white-space:nowrap;display:block}
+  .open #keys .key .i{font-size:20px}
+  .open #keys .key .i img{width:24px;height:24px;padding:0}
+  .open #keys .key.w2 small{display:none}
+}
+/* ---------- short phones ---------- */
+@media (max-height:345px) and (orientation:landscape){
+  .key .i{font-size:24px}
+  .key .i img{width:32px;height:32px}
+}
+/* inside the Android app: the rail keys bend around the camera */
+@media (orientation:landscape){
+  body.inapp nav{padding-left:0;padding-right:0}
+  body.inapp nav button{width:54px;margin-left:7px}
+}
+
+/* empty spots in the key grid: recessed, not tappable */
+.ek{display:block;border-radius:var(--rad);background:#0b0c10;box-shadow:inset 0 0 0 1px #1a1c23,inset 0 2px 6px #000;pointer-events:none;min-height:0}
+#keys.editing .ek{display:none}
+@media (orientation:portrait){ #keys .ek{aspect-ratio:1} }

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Phone Deck</title>
+<style>
+:root{--bg:#07080b;--card:#111318;--face:#0d0f13;--rim:#23262f;--rim2:#2e323d;--tx:#eceef3;--mut:#8d93a6;--acc:#5b6fd8;--ok:#70d6b1;--bad:#ff8d7c;--bone:#f0ede6}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;color:var(--tx);font:16px/1.4 sans-serif-condensed,"Roboto Condensed",sans-serif;user-select:none;
+  background:radial-gradient(70% 90% at 0 100%,#5b6fd829,transparent 70%),var(--bg)}
+body{display:grid;place-items:center;padding:20px;overflow:auto}
+main{width:min(460px,100%);display:grid;gap:16px;justify-items:center;text-align:center}
+/* the logo is a tiny 2x2 Stream Deck: four lit keys */
+.logo{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:60px;height:60px;padding:5px;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--rim2),0 6px 18px #000a}
+.logo i{border-radius:5px;background:radial-gradient(120% 100% at 50% 10%,var(--c),color-mix(in oklab,var(--c) 30%,#000));box-shadow:0 0 10px color-mix(in oklab,var(--c) 50%,transparent)}
+.logo i:nth-child(1){--c:#7d9dff}.logo i:nth-child(2){--c:#c58bff}.logo i:nth-child(3){--c:#70d6b1}.logo i:nth-child(4){--c:#ffa14a}
+.busy .logo i{animation:p 1.2s ease-in-out infinite}.busy .logo i:nth-child(2){animation-delay:.15s}.busy .logo i:nth-child(4){animation-delay:.3s}.busy .logo i:nth-child(3){animation-delay:.45s}
+@keyframes p{50%{opacity:.25;filter:brightness(.6)}}
+h1{font-size:22px;font-weight:700;letter-spacing:.01em}
+p{color:var(--mut);font-size:15px}
+.list{display:grid;gap:8px;width:100%}
+button,input{font:inherit;color:inherit;border:0;border-radius:12px;background:radial-gradient(130% 100% at 50% 0,#1c1f27,var(--face) 80%);box-shadow:inset 0 0 0 1px var(--rim2),0 2px 0 #000;padding:14px 16px;width:100%}
+button{font-weight:700;transition:transform .12s,filter .2s}button:active{transform:scale(.96);filter:brightness(1.3)}
+button.go{background:var(--bone);color:var(--bg);box-shadow:0 2px 0 #000}
+button.pc{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:10px}
+button.pc small{color:var(--mut);font-weight:400}
+button.link{background:none;box-shadow:none;color:#9fb0ff;padding:8px}
+input{text-align:left;user-select:text;background:var(--face);box-shadow:inset 0 0 0 1px var(--rim)}input:focus{outline:2px solid var(--acc)}
+.code{font-size:52px;font-weight:700;letter-spacing:.22em;padding:8px 10px 8px calc(10px + .22em);font-variant-numeric:tabular-nums;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--rim2),0 0 24px #5b6fd833}
+ul{color:var(--mut);font-size:14px;text-align:left;display:grid;gap:6px;padding:14px 16px 14px 34px;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--rim)}
+ul b{color:var(--tx)}
+.err{color:var(--bad)}
+[hidden]{display:none!important}
+/* phone sideways: info on the left, buttons on the right, so nothing falls below the screen */
+@media (orientation:landscape) and (max-height:520px){
+  main{width:min(780px,100%);grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"logo list" "t list" "p btns" "code btns" "tips btns";column-gap:28px;row-gap:10px;align-items:start}
+  .logo{grid-area:logo}#t{grid-area:t}#p{grid-area:p}#code{grid-area:code}#tips{grid-area:tips}
+  #list{grid-area:list;align-self:end}#btns{grid-area:btns}
+  #list:empty{display:none}
+  main:has(#list:empty){grid-template-areas:"logo btns" "t btns" "p btns" "code btns" "tips btns"}
+  main:has(#list:empty) #btns{align-self:center}
+}
+</style>
+</head>
+<body>
+<main id="m">
+  <div class="logo"><i></i><i></i><i></i><i></i></div>
+  <h1 id="t">Phone Deck</h1>
+  <p id="p"></p>
+  <div class="code" id="code" hidden></div>
+  <div class="list" id="list"></div>
+  <ul id="tips" hidden>
+    <li>Start <b>start-deck.bat</b> on the PC.</li>
+    <li>Phone and PC on the same Wi-Fi, the phone's hotspot, or the USB cable.</li>
+    <li>On the PC, that network must be <b>Private</b>: Settings &gt; Network &amp; internet.</li>
+  </ul>
+  <div class="list" id="btns"></div>
+</main>
+<script>
+const $ = s => document.querySelector(s), A = window.DeckApp;
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const btn = (label, fn, c) => { const b = el('button', c || '', label); b.onclick = fn; return b; };
+let found = [];
+function show(title, text, opt = {}) {
+  document.body.classList.toggle('busy', !!opt.busy);
+  $('#t').textContent = title; $('#p').textContent = text || ''; $('#p').className = opt.err ? 'err' : '';
+  $('#code').hidden = !opt.code; $('#code').textContent = opt.code || '';
+  $('#tips').hidden = !opt.tips; $('#list').replaceChildren(...(opt.list || [])); $('#btns').replaceChildren(...(opt.btns || []));
+}
+const ui = {
+  state(s, name) {
+    if (s === 'find') show('Finding ' + name, 'Looking on every network your phone is on…', { busy: 1 });
+    if (s === 'missing') {
+      const sv = JSON.parse(A.saved()), others = (sv.pcs || []).filter(p => !p.current);
+      const b = [btn('Try again', () => A.findSaved(), 'go')];
+      if (sv.wake) b.push(btn('Wake the PC', () => { show('Waking ' + name, 'Sending the wake signal…', { busy: 1 }); A.wake(); }));
+      b.push(btn('Connect to another PC', scan, 'link'));
+      show(name + ' not found', '', { tips: 1, err: 1, btns: b,
+        list: others.map(p => btn('Open ' + p.name, () => A.switchTo(p.id), 'pc')) });
+    }
+  },
+  start() { scan(); },
+  waking(ok) {
+    if (ok) show('Waking the PC', 'Wait about 15 seconds. This works when the PC is asleep and its network card allows wake-on-LAN.', { busy: 1 });
+    else show('Could not wake the PC', 'Connect to the PC once with app 2.0 so the phone learns how to wake it.', { err: 1, btns: [btn('Try again', () => A.findSaved(), 'go')] });
+  },
+  note(msg) { const p = $('#p'); p.textContent = msg; p.className = ''; },
+  found(list) {
+    found = list;
+    if (!list.length) return show('No PC found', '', { tips: 1, btns: [btn('Look again', scan, 'go'), btn('Type the address', manual, 'link'), ...back()] });
+    show('Choose your PC', list.length > 1 ? 'Phone Deck runs on these PCs.' : '', {
+      list: list.map(pc => { const b = btn('', () => A.pair(pc.ip, pc.port || 8765), 'pc'); b.append(el('span', '', pc.name), el('small', '', pc.ip)); return b; }),
+      btns: [btn('Look again', scan, 'link'), ...back()] });
+  },
+  code(c) { show('Click Yes on the PC', 'A box opens on the PC. Click Yes only if it shows the same code.', { busy: 1, code: c }); },
+  fail(msg) { show('Not connected', msg, { err: 1, btns: [btn('Try again', scan, 'go'), btn('Type the address', manual, 'link')] }); },
+};
+window.ui = ui;
+function scan() { show('Looking for your PC', 'Searching every network your phone is on…', { busy: 1 }); A.scan(); }
+function manual() {
+  const ip = el('input'), key = el('input'); ip.placeholder = '192.168.1.20:8765'; key.placeholder = 'Key (in the address under the QR code, after k=)';
+  ip.inputMode = 'url'; key.autocapitalize = 'off'; ip.autocapitalize = 'off';
+  show('Type the address', 'Both are in the Phone Deck window on the PC.', { list: [ip, key], btns: [btn('Connect', () => { show('Connecting…', '', { busy: 1 }); A.manual(ip.value, key.value); }, 'go'), btn('Back', scan, 'link')] });
+  ip.focus();
+}
+if (!A) show('Phone Deck', 'Open this inside the Phone Deck app.');
+else { const s = JSON.parse(A.saved()); if (s.id && !s.add) A.findSaved(); else scan(); }
+// adding another PC: a way back to the one you had
+function back() { const s = A ? JSON.parse(A.saved()) : {}; return s.add && s.id ? [btn('Back to ' + s.name, () => A.findSaved(), 'link')] : []; }
+</script>
+</body>
+</html>

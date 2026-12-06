@@ -8,7 +8,6 @@ import json
 import os
 import re
 import secrets
-import shutil
 import socket
 import subprocess
 import threading
@@ -25,6 +24,8 @@ else:
     import platform_linux as plat
 import live
 import alerts
+import features
+import phonemedia
 
 HERE = Path(__file__).resolve().parent
 WEB = HERE / "web"
@@ -40,6 +41,8 @@ def load_config():
     changed = False
     if not cfg.get("key"):
         cfg["key"] = secrets.token_urlsafe(8); changed = True
+    if not cfg.get("id"):
+        cfg["id"] = secrets.token_hex(6); changed = True
     if not cfg.get("port"):
         cfg["port"] = 8765; changed = True
     if "apps" not in cfg:
@@ -62,6 +65,15 @@ CFG_LOCK = threading.Lock()
 
 VK = plat.VK
 on_com = plat.on_com
+
+
+def __getattr__(name):
+    """features.py, smart.py and senses*.py ask the server for things (media_cmd, mouse, wx, ...) that live in
+    the platform module now."""
+    try:
+        return getattr(plat, name)
+    except AttributeError:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from None
 press_combo, type_text = plat.press_combo, plat.type_text
 
 
@@ -140,6 +152,8 @@ def clean_custom(c):
         elif t == "sound":
             if v not in ("mute", "unmute", "mic off", "mic on"):
                 raise ValueError("unknown sound step")
+        elif t in features.STEP_KINDS:
+            v = features.clean_step(t, v)
         elif t not in ("text", "url", "app"):
             raise ValueError("unknown step")
         if not v:
@@ -190,6 +204,8 @@ def run_custom(c):
             if not app:
                 raise ValueError(f"app not found: {v}")
             launch(app)
+        elif t in features.STEP_KINDS:
+            features.run_step(t, v)
         time.sleep(0.06)
 
 
@@ -206,25 +222,78 @@ def stats():
     return out
 
 
-# Optional "Start system" key: "system": {"bat": "C:\\path\\start.bat", "process": "php.exe", "args": "artisan"}
-# (on Linux "script" works too: "system": {"script": "/home/me/start.sh", "process": "php", "args": "artisan"})
+# "Start system" key. config.json: "system": {"bat": "C:\\path\\start.bat", "process": "php.exe", "args": "artisan"}
+# (on Linux "script" works too: "system": {"script": "/home/me/start.sh", "process": "php", "args": "artisan"}).
+# On Windows, without that setting, a start-system.bat inside or next to the deck folder is used, with php artisan.
+_BAT_PLACES = [HERE.parent / "start-system.bat", HERE.parent / "system" / "start-system.bat",
+               Path.home() / "Desktop" / "system" / "start-system.bat"]
+
+
+def system_conf():
+    c = dict(CFG.get("system") or {})
+    if sys.platform == "win32" and not (c.get("bat") or c.get("script")):
+        c.setdefault("bat", str(next((b for b in _BAT_PLACES if b.exists()), "")))
+        c.setdefault("process", "php.exe")
+        c.setdefault("args", "artisan")
+    return c
+
+
 def system_bat():
-    c = CFG.get("system") or {}
+    c = system_conf()
     p = c.get("bat") or c.get("script")
     return Path(p) if p and os.path.isfile(p) else None
 
 
+_SYS_CACHE = [0.0, False]
+
+
 def system_running():
-    c = CFG.get("system") or {}
-    if not c.get("process"):
-        return False
-    for p in psutil.process_iter(["name", "cmdline"]):
+    """True when the system's process runs. Names first, the slow command line only for a matching name;
+    the answer is kept 3 s, as every phone asks every 1.5 s."""
+    if time.time() - _SYS_CACHE[0] < 3:
+        return _SYS_CACHE[1]
+    c = system_conf()
+    found = False
+    for p in psutil.process_iter(["name"]) if c.get("process") else ():
         try:
-            if (p.info["name"] or "").lower() == c["process"].lower() and c.get("args", "") in " ".join(p.info["cmdline"] or []):
-                return True
+            if (p.info["name"] or "").lower() == c["process"].lower() and c.get("args", "") in " ".join(p.cmdline()):
+                found = True
+                break
         except Exception:
             pass
-    return False
+    _SYS_CACHE[:] = [time.time(), found]
+    return found
+
+
+# ---------------------------------------------------------------- the Android app
+PAIR = {"lock": threading.Lock(), "until": 0.0}
+
+
+def pair(body):
+    """The app asks for the key. Someone at the PC checks the code and clicks Yes."""
+    if sys.platform != "win32":  # not on Linux: phones connect with the QR code / key instead
+        return {"ok": False, "error": "Pairing is off on this PC. Scan the QR code shown on the PC instead."}
+    nonce = str(body.get("nonce", ""))[:64]
+    code = features.pair_code(nonce) if nonce else str(body.get("code", ""))
+    phone = "".join(c for c in str(body.get("phone", "A phone")) if c.isprintable())[:40] or "A phone"
+    if not (code.isdigit() and len(code) == 4):
+        return {"ok": False, "error": "bad request"}
+    if time.time() < PAIR["until"] or not PAIR["lock"].acquire(blocking=False):
+        return {"ok": False, "error": "Wait a moment, then try again."}
+    try:
+        print(f"  {phone} asks to connect. Code {code}: click Yes on the PC if your phone shows it.\n", flush=True)
+        text = (f"{phone} wants to control this PC with Phone Deck.\n\nCode on the phone:   {code}\n\n"
+                "Click Yes only if this is your phone and it shows the same code.")
+        # Yes/No, No by default, on top of everything, closes by itself after a minute
+        import ctypes
+        r = ctypes.windll.user32.MessageBoxTimeoutW(None, text, "Phone Deck", 0x4 | 0x20 | 0x100 | 0x1000 | 0x10000 | 0x40000, 0, 60000)
+        if r == 6:
+            return {"ok": True, "key": features.new_device(phone, body.get("_ip", "")), "id": CFG["id"],
+                    "name": socket.gethostname(), "fp": features.FP, "tls": CFG["port"] + 1}
+        PAIR["until"] = time.time() + 10
+        return {"ok": False, "error": "No one clicked Yes on the PC." if r == 32000 else "The PC said no."}
+    finally:
+        PAIR["lock"].release()
 
 
 # ---------------------------------------------------------------- files from the phone
@@ -545,6 +614,9 @@ def _do(a, body):
         return {"ok": True}
     if a == "power":
         plat.power(body.get("cmd")); return {"ok": True}
+    r = features.do(a, body, body.pop("_dev", None) if isinstance(body, dict) else None)
+    if r is not None:
+        return r
     return {"ok": False, "error": f"unknown action {a}"}
 
 
@@ -573,8 +645,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        for k, v in (extra or {}).items():
+        extra = dict(extra or {})
+        self.send_header("Cache-Control", extra.pop("Cache-Control", "no-store"))
+        for k, v in extra.items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
@@ -582,15 +655,22 @@ class Handler(BaseHTTPRequestHandler):
     def _authed(self):
         q = parse_qs(urlparse(self.path).query)
         k = self.headers.get("X-Key") or (q.get("k") or [None])[0]
-        return k is not None and secrets.compare_digest(k, CFG["key"])
+        self.dev = features.who(k, self.client_address[0]) if k else None
+        return self.dev is not None
 
     def do_GET(self):
         path = urlparse(self.path).path
         if path in ("/ws/video", "/ws/input") and self.headers.get("Sec-WebSocket-Key"):
             # the key comes in the first message
             if path == "/ws/video":
-                return live.video(self, CFG["key"])
-            return live.control(self, CFG["key"], do_action_plain)
+                return live.video(self, features.key_ok)
+            return live.control(self, features.key_ok, lambda a, b: (do_action if a in COM_ACTIONS else do_action_plain)(a, b))
+        if path in ("/ws/sound", "/ws/mic", "/ws/cam") and self.headers.get("Sec-WebSocket-Key"):
+            return getattr(phonemedia, path[4:])(self, features.key_ok)
+        if path == "/api/hello":  # lets the app find this PC; no key, nothing secret
+            return self._send(200, {"app": "phone-deck", "id": CFG["id"], "name": socket.gethostname(),
+                                    "tls": CFG["port"] + 1, "fp": features.FP, "v": features.VERSION,
+                                    "apk": features.apk_latest()[0], "wake": features.macs()})
         if path.startswith("/api/"):
             if not self._authed():
                 return self._send(401, {"error": "bad key"})
@@ -606,10 +686,24 @@ class Handler(BaseHTTPRequestHandler):
                                         "timer": max(0, round(TIMER["end"] - time.time())) if TIMER["end"] else None,
                                         "timer_done": TIMER["done"], "alert_seq": aseq, "alerts": alist if seen >= 0 else [],
                                         "notes": NOTES,
-                                        "active": plat.active_window(), "running": running_apps(), "host": socket.gethostname()})
+                                        "active": plat.active_window(), "running": running_apps(), "host": socket.gethostname(),
+                                        "lv": features.LIVE, "alert": features._ALERT_N[0]})
+            if path == "/api/extras":
+                return self._send(200, features.extras())
+            if path == "/api/clips":
+                return self._send(200, {"clips": features.clips()})
+            if path == "/api/alerts":
+                after = int((parse_qs(urlparse(self.path).query).get("after") or ["0"])[0] or 0)
+                lst, n = features.alerts_after(after)
+                return self._send(200, {"alerts": lst, "n": n})
+            if path == "/api/apk":
+                v, f = features.apk_latest()
+                if not f:
+                    return self._send(404, {"error": "no app on the PC"})
+                return self._send(200, {"ok": True, "v": v, "url": ticket(f.name, f)})
             if path == "/api/apps":
                 return self._send(200, {"apps": CFG["apps"], "deck": CFG.get("deck"), "custom": CFG.get("custom", []),
-                                        "colors": CFG.get("colors", {}), "keys": sorted(VK), "system": bool(system_bat())})
+                                        "colors": CFG.get("colors", {}), "keys": sorted(VK)})
             if path == "/api/mixer":
                 return self._send(200, {"apps": on_com(plat.mixer_state), "brightness": on_com(plat.brightness_get),
                                         "devices": on_com(plat.audio_devices)})
@@ -618,7 +712,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/icon":
                 app = find_app((parse_qs(urlparse(self.path).query).get("name") or [""])[0])
                 ic = app and plat.app_icon_png(app)
-                return self._send(200, ic, "image/png") if ic else self._send(404, {"error": "no icon"})
+                # icons hardly ever change: the phone keeps them a day instead of fetching them all on each start
+                return (self._send(200, ic, "image/png", {"Cache-Control": "private, max-age=86400"}) if ic
+                        else self._send(404, {"error": "no icon"}, extra={"Cache-Control": "private, max-age=3600"}))
             if path == "/api/screen":
                 q = parse_qs(urlparse(self.path).query)
                 try:
@@ -691,6 +787,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/api/pair":
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n < 2000:
+                self.close_connection = True
+                return self._send(413, {"ok": False, "error": "bad request"})
+            try:
+                body = json.loads(self.rfile.read(n))
+            except Exception:
+                body = {}
+            body = body if isinstance(body, dict) else {}
+            body["_ip"] = self.client_address[0]
+            return self._send(200, pair(body))
         if not self._authed():
             self.close_connection = True  # the body was not read
             return self._send(401, {"error": "bad key"})
@@ -711,9 +819,15 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) or b"{}")
         except Exception:
             body = {}
+        if path == "/api/report":  # the phone app's screen report, for fixing its layout
+            txt = str(body.get("text", ""))[:4000]
+            (HERE / "phone-report.txt").write_text(txt, encoding="utf-8")
+            return self._send(200, {"ok": True})
         if path.startswith("/api/do/"):
             try:
                 name = path[len("/api/do/"):]
+                if isinstance(body, dict):
+                    body["_dev"] = self.dev
                 fn = do_action if name in COM_ACTIONS else do_action_plain
                 return self._send(200, fn(name, body))
             except Exception as e:
@@ -807,31 +921,76 @@ def watch(parent):
             pass
 
 
-def supervise():
+CHILD = {"p": None, "stop": False}
+
+
+def stop_child(restart=False):
+    CHILD["stop"] = not restart
+    p = CHILD["p"]
+    if p and p.poll() is None:
+        p.terminate()
+
+
+def supervise(log=None):
     """Keeps the server alive: restarts it after an update or a crash."""
     fails = 0
-    while True:
+    exe = sys.executable
+    if log and exe.lower().endswith("pythonw.exe"):
+        exe = exe[:-5] + ".exe"  # python.exe, without a window
+    while not CHILD["stop"]:
         t = time.time()
         try:
-            code = subprocess.call([sys.executable, str(HERE / "server.py"), "--child", str(os.getpid())])
+            kw = {"stdout": log, "stderr": log, "creationflags": 0x08000000} if log else {}
+            CHILD["p"] = subprocess.Popen([exe, str(HERE / "server.py"), "--child", str(os.getpid())], **kw)
+            code = CHILD["p"].wait()
         except KeyboardInterrupt:
             return
-        if code == RESTART:
+        if CHILD["stop"]:
+            return
+        if code == RESTART or CHILD.pop("restart", False):  # an update, or Restart in the tray menu
             fails = 0
             continue
-        if code == 0:
-            return
+        # never give up: an unexpected stop (even code 0) restarts it; many quick stops in a row wait longer
         fails = 1 if time.time() - t > 60 else fails + 1
-        if fails >= 5:
-            print("  The server keeps stopping. Is another Phone Deck window open?")
-            return
-        print(f"  The server stopped (code {code}) - starting it again\n", flush=True)
-        time.sleep(2)
+        wait = 2 if fails < 5 else 30
+        if fails == 5:
+            print("  The server keeps stopping. Is another Phone Deck window open? Trying every 30 s.", flush=True)
+        print(time.strftime("%Y-%m-%d %H:%M:%S") + f"  The server stopped (code {code}) - starting it again in {wait} s\n", flush=True)
+        for _ in range(wait * 10):
+            if CHILD["stop"]:
+                return
+            time.sleep(0.1)
+
+
+class TLSServer(ThreadingHTTPServer):
+    """The same deck on port+1, encrypted. The handshake runs in the request's own thread."""
+    def __init__(self, addr, handler, ctx):
+        super().__init__(addr, handler)
+        self.ctx = ctx
+
+    def get_request(self):
+        conn, addr = super().get_request()
+        return self.ctx.wrap_socket(conn, server_side=True, do_handshake_on_connect=False), addr
+
+
+def start_tls(port):
+    import ssl
+    try:
+        cert, key, features.FP = features.tls_files()
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.load_cert_chain(cert, key)
+        srv = TLSServer(("0.0.0.0", port), Handler, ctx)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    except Exception as e:
+        print(f"  Encrypted port {port} is off: {e}", flush=True)
 
 
 def main():
     port = CFG["port"]
     psutil.cpu_percent(interval=None)
+    features.init(sys.modules[__name__])
+    start_tls(port + 1)
     srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     ips = lan_ips()
     print("\n  PHONE DECK is running\n")
@@ -854,5 +1013,12 @@ if __name__ == "__main__":
     if "--child" in sys.argv:
         threading.Thread(target=watch, args=(int(sys.argv[sys.argv.index("--child") + 1]),), daemon=True).start()
         main()
+    elif "--tray" in sys.argv:
+        import tray
+
+        def stop(restart=False):
+            CHILD["restart"] = restart
+            stop_child(restart)
+        tray.run(supervise, stop)
     else:
         supervise()

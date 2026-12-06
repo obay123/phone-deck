@@ -20,8 +20,15 @@ def dpi_aware():
         pass
 
 
+AREA = None  # (left, top, width, height) of the screen the phone shows; None = the main screen
+
+
 def screen_size():
-    return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+    return (AREA[2], AREA[3]) if AREA else (u.GetSystemMetrics(0), u.GetSystemMetrics(1))
+
+
+def origin():
+    return (AREA[0], AREA[1]) if AREA else (0, 0)
 
 
 # ---------------------------------------------------------------- touch
@@ -95,13 +102,14 @@ class Touch:
                 # Windows drops a touch that is not refreshed; a phone that vanished must not hold it
                 want = {} if time.time() - last_msg > 1.5 else None
             W, H = screen_size()
+            ox, oy = origin()
             items, new = [], {}
             if want is None:
                 items = [(s, x, y, UPDATE) for s, x, y in down.values()]
                 new = down
             else:
                 for fid, (fx, fy) in want.items():
-                    x, y = min(W - 1, round(fx * W)), min(H - 1, round(fy * H))
+                    x, y = ox + min(W - 1, round(fx * W)), oy + min(H - 1, round(fy * H))
                     if fid in down:
                         new[fid] = [down[fid][0], x, y]
                         items.append((down[fid][0], x, y, UPDATE))
@@ -115,7 +123,7 @@ class Touch:
                         if s is None:
                             continue
                         used.add(s)
-                        x, y = min(W - 1, round(fx * W)), min(H - 1, round(fy * H))
+                        x, y = ox + min(W - 1, round(fx * W)), oy + min(H - 1, round(fy * H))
                         new[fid] = [s, x, y]
                         items.append((s, x, y, DOWN))
             if items:
@@ -164,7 +172,7 @@ def grab(x=0.0, y=0.0, zoom=1.0, width=1280):
     W, H = screen_size()
     zoom = max(1.0, min(5.0, zoom))
     sw, sh = int(W / zoom), int(H / zoom)
-    sx, sy = int(max(0, min(1, x)) * (W - sw)), int(max(0, min(1, y)) * (H - sh))
+    sx, sy = int(max(0, min(1, x)) * (W - sw)) + origin()[0], int(max(0, min(1, y)) * (H - sh)) + origin()[1]
     w = max(320, min(3840, int(width), sw if zoom > 1 else W))
     w -= w % 4
     h = round(w * sh / sw)

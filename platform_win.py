@@ -727,10 +727,12 @@ class VideoSource:
         return None if shutil.which("ffmpeg") else "no ffmpeg"
 
     def start(self, enc, height, kbit):
+        out = __import__("live").OUTPUT  # which screen (a second monitor can be chosen on the phone)
         size = "" if height >= 1080 else f",scale=-2:{height}:flags=fast_bilinear"
         return subprocess.Popen(
             [shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "quiet", "-nostdin",
-             "-filter_complex", f"ddagrab=framerate=60:draw_mouse=0,hwdownload,format=bgra{size},format=nv12",
+             *(["-init_hw_device", f"d3d11va=dd:{out['adapter']}", "-filter_hw_device", "dd"] if out.get("adapter") else []),
+             "-filter_complex", f"ddagrab=output_idx={out['idx']}:framerate=60:draw_mouse=0,hwdownload,format=bgra{size},format=nv12",
              "-fps_mode", "passthrough", *enc, "-b:v", f"{kbit}k", "-maxrate", f"{kbit}k", "-bufsize", f"{kbit // 12}k",
              "-g", "120", "-bf", "0", "-f", "mp4", "-movflags", "empty_moov+default_base_moof+frag_every_frame",
              "-flush_packets", "1", "pipe:1"],
@@ -756,7 +758,8 @@ def pointer():
     c = CURSORINFO(size=ctypes.sizeof(CURSORINFO))
     if not _u.GetCursorInfo(ctypes.byref(c)):
         return [0, 0, 0]
-    x, y = c.pt.x / _u.GetSystemMetrics(0), c.pt.y / _u.GetSystemMetrics(1)
+    a = __import__("live").OUTPUT["area"] or (0, 0, _u.GetSystemMetrics(0), _u.GetSystemMetrics(1))
+    x, y = (c.pt.x - a[0]) / a[2], (c.pt.y - a[1]) / a[3]
     if c.flags != 1 or not (0 <= x < 1 and 0 <= y < 1):
         return [0, 0, 0]
     return [round(x, 5), round(y, 5), _SHAPES.get(c.cur, 1)]
