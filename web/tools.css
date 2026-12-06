@@ -1,0 +1,30 @@
+/* Tools page: section menu + the section's boxes in tight columns (no stretched, half-empty boxes) */
+/* the page scrolls, not the columns: then the columns grow with their boxes and never cut a box in two */
+#p-more{display:flex;gap:10px;align-items:flex-start;overflow:hidden auto}
+#toolNav{position:sticky;top:0;max-height:100%;flex:none;width:max-content;min-width:120px;max-width:40%;display:flex;flex-direction:column;gap:4px;overflow:hidden auto;scrollbar-width:none;padding:1px}
+#toolNav button{display:flex;align-items:center;justify-content:flex-start;gap:9px;min-height:40px;width:100%;min-width:0;padding:0 14px 0 11px;border:0;border-radius:12px;background:transparent;color:#8d93a6;font:600 13.5px var(--disp);text-align:left;white-space:nowrap;cursor:pointer}
+#toolNav button svg{width:18px;height:18px;flex:none}
+#toolNav button span{flex:none;overflow:visible}
+#toolNav button.on{background:var(--panel);color:#f2f4f8;box-shadow:inset 0 0 0 1px var(--rim)}
+#toolNav button:active{transform:scale(.97)}
+#p-more .tools{flex:1;min-width:0;display:block;columns:2 230px;column-gap:10px;padding:1px 1px 10px}
+#p-more .tools>.card{break-inside:avoid;margin:0 0 10px;width:100%;display:flex}
+#p-more .tools>.card.toff{display:none}
+#p-more .tools .hh:last-child{margin-top:0}
+#p-more .xcard .xl{max-height:none}
+
+/* upright phone: the menu becomes one row of chips on top, one column of boxes */
+@media (orientation:portrait){
+  #p-more{flex-direction:column;align-items:stretch;gap:8px}
+  #toolNav{position:static;max-height:none;width:auto;flex-direction:row;overflow:auto hidden;gap:6px;padding-bottom:2px}
+  #toolNav button{flex:none;min-height:36px;padding:0 12px;gap:7px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--rim)}
+  #toolNav button.on{background:#f2f4f8;color:#07080b}
+  #p-more .tools{columns:1}
+}
+
+/* explanations hidden; the ? in a box title shows them */
+#p-more .desc{display:none}
+#p-more .card.why .desc{display:block}
+#p-more .card h2{display:flex;align-items:center;gap:8px}
+#p-more .qb{margin-left:auto;flex:none;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:var(--well);box-shadow:inset 0 0 0 1px var(--rim2);color:#8d93a6;font:700 12px/22px var(--disp);cursor:pointer}
+#p-more .qb.on{background:#f2f4f8;color:#07080b}

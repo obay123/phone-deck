@@ -691,14 +691,24 @@ def get_clipboard():
     return (r.stdout or "").rstrip("\r\n")
 
 
+_SYS_CACHE = [0.0, False]
+
+
 def system_running():
-    for p in psutil.process_iter(["name", "cmdline"]):
+    """True when the ERP backend (php artisan) runs. Names first, the slow command line only for php.exe;
+    the answer is kept 3 s, as every phone asks every 1.5 s."""
+    if time.time() - _SYS_CACHE[0] < 3:
+        return _SYS_CACHE[1]
+    found = False
+    for p in psutil.process_iter(["name"]):
         try:
-            if (p.info["name"] or "").lower() == "php.exe" and "artisan" in " ".join(p.info["cmdline"] or []):
-                return True
+            if (p.info["name"] or "").lower() == "php.exe" and "artisan" in " ".join(p.cmdline()):
+                found = True
+                break
         except Exception:
             pass
-    return False
+    _SYS_CACHE[:] = [time.time(), found]
+    return found
 
 
 # ---------------------------------------------------------------- the Android app
@@ -1143,8 +1153,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        for k, v in (extra or {}).items():
+        extra = dict(extra or {})
+        self.send_header("Cache-Control", extra.pop("Cache-Control", "no-store"))
+        for k, v in extra.items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
@@ -1161,7 +1172,7 @@ class Handler(BaseHTTPRequestHandler):
             # the key comes in the first message
             if path == "/ws/video":
                 return live.video(self, features.key_ok)
-            return live.control(self, features.key_ok, do_action_plain)
+            return live.control(self, features.key_ok, lambda a, b: (do_action if a in COM_ACTIONS else do_action_plain)(a, b))
         if path in ("/ws/sound", "/ws/mic", "/ws/cam") and self.headers.get("Sec-WebSocket-Key"):
             return getattr(phonemedia, path[4:])(self, features.key_ok)
         if path == "/api/hello":  # lets the app find this PC; no key, nothing secret
@@ -1203,7 +1214,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/icon":
                 app = find_app((parse_qs(urlparse(self.path).query).get("name") or [""])[0])
                 ic = app and wx.app_icon_png(app)
-                return self._send(200, ic, "image/png") if ic else self._send(404, {"error": "no icon"})
+                # icons hardly ever change: the phone keeps them a day instead of fetching them all on each start
+                return (self._send(200, ic, "image/png", {"Cache-Control": "private, max-age=86400"}) if ic
+                        else self._send(404, {"error": "no icon"}, extra={"Cache-Control": "private, max-age=3600"}))
             if path == "/api/screen":
                 q = parse_qs(urlparse(self.path).query)
                 try:
@@ -1448,14 +1461,16 @@ def supervise(log=None):
         if code == RESTART or CHILD.pop("restart", False):  # an update, or Restart in the tray menu
             fails = 0
             continue
-        if code == 0:
-            return
+        # never give up: an unexpected stop (even code 0) restarts it; many quick stops in a row wait longer
         fails = 1 if time.time() - t > 60 else fails + 1
-        if fails >= 5:
-            print("  The server keeps stopping. Is another Phone Deck window open?")
-            return
-        print(f"  The server stopped (code {code}) - starting it again\n", flush=True)
-        time.sleep(2)
+        wait = 2 if fails < 5 else 30
+        if fails == 5:
+            print("  The server keeps stopping. Is another Phone Deck window open? Trying every 30 s.", flush=True)
+        print(time.strftime("%Y-%m-%d %H:%M:%S") + f"  The server stopped (code {code}) - starting it again in {wait} s\n", flush=True)
+        for _ in range(wait * 10):
+            if CHILD["stop"]:
+                return
+            time.sleep(0.1)
 
 
 class TLSServer(ThreadingHTTPServer):

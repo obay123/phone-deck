@@ -46,8 +46,15 @@ def api(path, body=None):
 
 
 # ---------------------------------------------------------------- QR window
+_QR = {"p": None}
+
+
 def show_qr():
-    threading.Thread(target=_qr_window, daemon=True).start()
+    # Its own small program: Tk on a side thread crashed the whole tray (and the server with it).
+    p = _QR["p"]
+    if p is not None and p.poll() is None:
+        return  # already open
+    _QR["p"] = subprocess.Popen([sys.executable, str(HERE / "tray.py"), "--qr"], cwd=str(HERE))
 
 
 def _qr_window():
@@ -185,3 +192,7 @@ def run(supervise, stop):
     icon = pystray.Icon("phone-deck", icon_image(), "Phone Deck", menu)
     threading.Thread(target=lambda: (supervise(log), icon.stop()), daemon=True).start()
     icon.run()
+
+
+if __name__ == "__main__" and "--qr" in sys.argv:
+    _qr_window()

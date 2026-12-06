@@ -37,6 +37,8 @@ def init(server):
         for k, v in (("devices", []), ("routines", []), ("layouts", []), ("mixes", [])):
             S.CFG.setdefault(k, v)
     load_plugins()
+    import smart
+    smart.init(server, sys.modules[__name__])
     for fn in (_clip_watch, _sampler, _routine_loop):
         threading.Thread(target=fn, daemon=True, name=fn.__name__).start()
 
@@ -894,7 +896,8 @@ def do(a, body, dev):
         key_hold(body.get("key"), bool(body.get("down"))); return {"ok": True}
     if a == "pad":  # Xbox controller, when ViGEmBus and vgamepad are installed
         return pad(body)
-    return None
+    import smart
+    return smart.do(a, body, dev)
 
 
 def extras():
@@ -902,7 +905,7 @@ def extras():
     return {"devices": devices(), "routines": S.CFG.get("routines", []), "layouts": S.CFG.get("layouts", []),
             "mixes": S.CFG.get("mixes", []), "plugins": plugins(), "screens": screens(),
             "screen": __import__("live").OUTPUT.get("cur", 0), "media": phonemedia.status(), "log": list(ROUTINE_LOG),
-            "version": VERSION, "update": {k: v for k, v in UPD.items() if k != "zip"}, "pad": pad_ok()}
+            "version": VERSION, "update": {k: v for k, v in UPD.items() if k != "zip"}, "pad": pad_ok(), "smart": __import__("smart").info()}
 
 
 # ================================================================ game pad (Xbox controller through ViGEmBus)

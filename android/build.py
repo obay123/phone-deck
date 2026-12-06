@@ -11,7 +11,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-VERSION_CODE, VERSION = 8, "2.2"
+VERSION_CODE, VERSION = 16, "3.0"
 
 HERE = Path(__file__).resolve().parent
 SDK = Path(os.environ.get("ANDROID_HOME") or os.path.expandvars(r"%LOCALAPPDATA%\Android\Sdk"))

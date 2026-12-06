@@ -1,0 +1,86 @@
+/* smart features: drawing pad, gesture list, snap preview */
+#gdraw{position:fixed;inset:0;z-index:90;background:rgba(5,6,9,.94);touch-action:none}
+#gdraw canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#gdraw .gtip{position:absolute;left:0;right:0;top:18px;text-align:center;font-weight:600;color:#cfd6e4;pointer-events:none;margin:0}
+#gdraw .btn{position:absolute;right:14px;bottom:14px}
+.gglyph{display:inline-grid;place-items:center;width:30px;height:30px;flex:none;border-radius:8px;background:#151821;font-weight:700;color:#7aa2ff}
+.snapv{width:100%;max-height:52vh;object-fit:cover;border-radius:10px;background:#000}
+#xSmart h4{margin:14px 0 6px}
+#xSmart h4:first-of-type{margin-top:4px}
+/* desk knock test: a strength bar */
+.ktest{display:grid;gap:10px;min-width:240px}
+.kbar{height:12px;border-radius:6px;background:var(--well);box-shadow:inset 0 0 0 1px var(--rim);overflow:hidden}
+.kbar i{display:block;height:100%;width:0;background:#7aa2ff;transition:width .12s}
+.ocrtext{width:100%;min-width:260px;font-size:14px;line-height:1.45}
+/* busy light: the whole screen glows */
+#busyL{position:fixed;inset:0;z-index:60;display:grid;place-content:center;justify-items:center;gap:6px;text-align:center;color:#fff;background:#1d8a4e;transition:background .5s;user-select:none}
+#busyL.bl-call,#busyL.bl-camera,#busyL.bl-busy{background:#d7263d}
+.bl-big{font:800 clamp(48px,14vw,120px)/1 var(--disp);letter-spacing:-.01em}
+.bl-sub{font:600 clamp(18px,4vw,30px)/1.2 var(--disp);opacity:.9}
+.bl-why{font:500 15px/1.3 var(--disp);opacity:.75;min-height:20px}
+.bl-clock{position:absolute;top:14px;right:18px;font:700 20px var(--disp);opacity:.8}
+.bl-bar{position:absolute;left:0;right:0;bottom:16px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;opacity:0;pointer-events:none;transition:opacity .2s}
+#busyL.bl-menu .bl-bar{opacity:1;pointer-events:auto}
+/* pocket remote: big buttons, no looking needed */
+#pocket{position:fixed;inset:0;z-index:58;display:grid;grid-template-rows:auto 1fr auto;gap:12px;padding:14px calc(14px + env(safe-area-inset-right)) 14px calc(14px + env(safe-area-inset-left));background:#07080b}
+.pk-title{font:700 16px var(--disp);color:#c9cdd8;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-grid{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:10px;min-height:0}
+.pk{display:grid;place-content:center;justify-items:center;gap:6px;border:0;border-radius:22px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--rim);color:#f2f4f8;font:600 14px var(--disp)}
+.pk svg{width:34px;height:34px}
+.pk.big{background:#f2f4f8;color:#07080b}
+.pk:active{transform:scale(.96)}
+/* desk dial: a knob that turns with the phone */
+#dialD{position:fixed;inset:0;z-index:58;display:grid;grid-template-rows:auto 1fr auto auto;justify-items:center;gap:10px;padding:14px;background:#07080b}
+.dl-modes{width:min(420px,100%)}
+.dl-ring{--r:0deg;position:relative;width:min(56vh,62vw);aspect-ratio:1;align-self:center;border-radius:50%;background:radial-gradient(circle at 50% 35%,#2a2e39,#14161c 70%);box-shadow:inset 0 0 0 2px var(--rim2),0 10px 30px #000a;display:grid;place-content:center;cursor:pointer}
+.dl-ring i{position:absolute;inset:0;border-radius:50%;transform:rotate(var(--r));transition:transform .08s linear}
+.dl-ring i::before{content:"";position:absolute;left:50%;top:7%;width:8px;height:18%;margin-left:-4px;border-radius:4px;background:#7aa2ff}
+.dl-lab{font:700 20px var(--disp);color:#f2f4f8;pointer-events:none}
+/* behind-you alert: shows while the front camera watches */
+#guardDot{position:fixed;top:6px;right:calc(8px + env(safe-area-inset-right));z-index:57;width:28px;height:28px;display:grid;place-content:center;border-radius:50%;background:#1b1e26;box-shadow:inset 0 0 0 1px var(--rim2);font-size:15px;cursor:pointer}
+#guardDot.alert{background:#d7263d}
+.kbar i.over{background:#30d158}
+
+/* senses: door alert, panic cover, live subtitles */
+#doorD{position:fixed;inset:0;z-index:70;display:grid;place-content:center;justify-items:center;gap:8px;background:#e8a317;color:#07080b;text-align:center;animation:drFlash .5s steps(2) 6;user-select:none}
+#doorD .dr-big{font:800 min(28vw,140px)/1 var(--disp)}
+#doorD .dr-sub{font:600 20px var(--disp)}
+#doorD .dr-tap{font-size:13px;opacity:.7;margin-top:10px}
+@keyframes drFlash{50%{background:#fff3c4}}
+#panicD{position:fixed;inset:0;z-index:70;display:grid;place-content:center;justify-items:center;gap:12px;background:#07080b;text-align:center}
+#panicD .pn-big{font:800 44px var(--disp);color:#f2f4f8}
+#panicD .pn-sub{color:#8d93a6;font-size:14px}
+#panicD .btn.go{min-width:220px;min-height:64px;font-size:20px}
+#subsD{position:fixed;inset:0;z-index:62;display:grid;grid-template-rows:auto 1fr auto;gap:8px;padding:12px calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));background:#000;color:#fff}
+#subsD .sb-state{color:#8d93a6;font-size:14px;min-height:18px}
+#subsD .sb-text{overflow:hidden auto;align-self:end;max-height:100%;font:600 var(--sz,26px)/1.35 var(--disp);white-space:pre-wrap;unicode-bidi:plaintext}
+#subsD .sb-bar{display:flex;gap:8px;justify-content:flex-end}
+
+/* wave control: is the sensor seeing a hand */
+.wave-lamp{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px;opacity:.75}
+.wave-lamp .dot{width:12px;height:12px;border-radius:50%;background:#555;transition:background .1s}
+.wave-lamp.on{opacity:1}
+.wave-lamp.on .dot{background:#3ddc84;box-shadow:0 0 8px #3ddc84}
+
+/* more senses: full-screen layers (point, magnifier, bias light, heart rate, focus, air drawing, fell asleep) */
+.sn2-layer{position:fixed;inset:0;z-index:9000;background:var(--bg,#111);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:14px;color:#fff}
+.sn2-layer.dark{background:#000}
+.sn2-layer video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55}
+.sn2-layer video.sn2-pv{position:static;width:96px;height:96px;border-radius:50%;opacity:1}
+.sn2-x{position:absolute;top:10px;right:10px;z-index:3}
+.sn2-txt{position:relative;z-index:2;text-align:center;font-size:15px;opacity:.9;max-width:90%}
+.sn2-txt.big{font-size:64px;font-weight:700;opacity:1;font-variant-numeric:tabular-nums}
+.sn2-bar{position:absolute;bottom:14px;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:12px;z-index:3}
+.sn2-bar .btn{min-width:110px;min-height:52px;font-size:17px}
+.sn2-z{min-width:48px;text-align:center;font-weight:600}
+.sn2-cross{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border:3px solid #ff5a5a;border-radius:50%;z-index:2}
+.sn2-cross::before,.sn2-cross::after{content:"";position:absolute;background:inherit;border:0}
+.sn2-cross.ok{border-color:#3ddc84;box-shadow:0 0 12px #3ddc84}
+.sn2-mag{max-width:100%;max-height:calc(100% - 70px);object-fit:contain;margin-bottom:60px;touch-action:manipulation}
+.sn2-layer.glow{background:#000;transition:background .15s linear}
+.sn2-layer.glow .sn2-x{display:none}
+.sn2-layer.glow.show .sn2-x{display:block}
+.sn2-wave{width:min(600px,90%);height:90px}
+.sn2-air{width:220px;height:220px;border:1px solid #333;border-radius:14px}
+.sn2-hold{width:min(320px,80%);height:110px;border-radius:20px;border:0;background:#2b4b9a;color:#fff;font-size:20px;font-weight:600;touch-action:none;user-select:none}
+.sn2-hold.on{background:#3d6ff0;box-shadow:0 0 20px #3d6ff0}

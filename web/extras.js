@@ -5,7 +5,7 @@ const X = { routines: [], layouts: [], mixes: [], plugins: [], devices: [], scre
 const WSP = location.protocol === 'https:' ? 'wss' : 'ws', APP = window.DeckApp;
 const ago = t => { const s = Date.now() / 1000 - t; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
 function xbtn(label, fn, cls) { const b = el('button', 'btn ' + (cls || ''), label); b.onclick = async e => { e.stopPropagation(); buzz(8); await fn(b); }; return b; }
-function xrow(title, sub, ...btns) { const r = el('div', 'row'), m = el('div', 'm'); m.append(el('b', '', title)); if (sub) m.append(el('small', '', sub)); r.append(m, ...btns.filter(Boolean)); return r; }
+function xrow(title, sub, ...btns) { const r = el('div', 'row'), m = el('div', 'm'); m.append(el('b', '', title)); if (sub) m.append(sub.d ? el('small', 'desc', sub.d) : el('small', '', sub));  /* {d: text} = an explanation, behind the ? */ r.append(m, ...btns.filter(Boolean)); return r; }
 function tgl(label, on, fn) { const b = el('button', 'tgl' + (on ? ' on' : ''), label); b.append(el('i')); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', on); b.onclick = async () => { buzz(8); on = !on; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); if (await fn(on) === false) { on = !on; b.classList.toggle('on', on); } }; return b; }
 async function askText(title, text, value, ph) { const i = el('input'); i.type = 'text'; i.value = value || ''; i.placeholder = ph || ''; i.autocapitalize = 'off'; setTimeout(() => i.focus(), 50); return (await sheet(title, text, i, [['Cancel', null], ['OK', 1, 'go']])) ? i.value.trim() : null; }
 
@@ -86,7 +86,7 @@ function drawPhones() {
     xbtn('Remove', async () => { if (await ask('Remove ' + d.name + '?', 'It can no longer control this PC until it pairs again.', 'Remove')) { await act('device_remove', { id: d.id }, d.name + ' removed'); loadX(); } }, 'red'))));
   web.forEach(d => l.append(xrow('● Browser with the QR code', d.ip)));
   if (!own.length && !web.length) l.append(el('p', 'hint', 'No phone yet.'));
-  c.append(l, el('p', 'hint', 'Phones with the app pair once with a Yes on the PC. Browsers use the QR code.'),
+  c.append(l, el('p', 'hint desc', 'Phones with the app pair once with a Yes on the PC. Browsers use the QR code.'),
     xbtn('New QR code', async () => {
       if (!await ask('Make a new QR code?', 'Browsers that used the old QR code are logged out. Phones paired with the app stay connected.', 'New code')) return;
       const r = await act('new_main_key', {}); if (r?.ok && !APP) { KEY = r.key; put('deckKey', KEY); toast('New QR code made. Find it in the tray icon on the PC'); }
@@ -102,7 +102,7 @@ function drawRoutines() {
     const row = xrow(r.name, 'When: ' + whenText(r.when), xbtn('Run', () => act('routine_run', { id: r.id }, r.name)), xbtn('Edit', () => editRoutine(r)));
     row.prepend(tgl('', r.on, on => act('routine_toggle', { id: r.id, on }).then(x => x?.ok))); l.append(row);
   });
-  if (!X.routines.length) l.append(el('p', 'hint', 'Example: when VALORANT opens, switch to the headset, set the volume and open Discord.'));
+  if (!X.routines.length) l.append(el('p', 'hint desc', 'Example: when VALORANT opens, switch to the headset, set the volume and open Discord.'));
   const last = X.log[0]; c.append(l);
   if (last) c.append(el('p', 'hint', `Last: ${last.name} ${last.ok ? 'ran' : 'failed: ' + last.error} ${ago(last.t)}`));
   c.append(xbtn('New routine', () => editRoutine(null), 'go'));
@@ -150,7 +150,7 @@ function drawLayouts() {
   X.layouts.forEach(lay => l.append(xrow(lay.name, lay.items.map(i => i.app).join(', '),
     xbtn('Open', () => XKEYS['lay:' + lay.name].run()),
     xbtn('Delete', async () => { if (await ask('Delete ' + lay.name + '?', '', 'Delete')) { await act('layout_remove', { name: lay.name }); loadX(); } }, 'red'))));
-  if (!X.layouts.length) l.append(el('p', 'hint', 'Place Cursor, Brave and Warp where you like them on the PC, then save. One key opens and places them all.'));
+  if (!X.layouts.length) l.append(el('p', 'hint desc', 'Place Cursor, Brave and Warp where you like them on the PC, then save. One key opens and places them all.'));
   c.append(l, xbtn('Save the windows as they are now', async () => {
     const n = await askText('Save window layout', 'Saves where the windows of your deck apps are now.', '', 'Work'); if (!n) return;
     const r = await act('layout_save', { name: n }); if (r?.ok) { toast('Saved: ' + r.apps.join(', ')); loadX(); }
@@ -164,7 +164,7 @@ function clipRows(list, after) {
   list.forEach(c => l.append(xrow(c.text.replace(/\s+/g, ' ').slice(0, 120) + (c.long ? '…' : ''), ago(c.t),
     xbtn('Paste', async () => { await act('clip_paste', { id: c.id }, 'Pasted on the PC'); after?.(); }),
     xbtn('To phone', async () => { try { await navigator.clipboard.writeText(c.text); toast('Copied on the phone'); } catch (e) { $('#clip').value = c.text; go('more'); toast('In the clipboard box'); } }))));
-  if (!list.length) l.append(el('p', 'hint', 'Copy something on the PC. The last 20 copies show here.'));
+  if (!list.length) l.append(el('p', 'hint desc', 'Copy something on the PC. The last 20 copies show here.'));
   return l;
 }
 async function drawClips() {
@@ -173,13 +173,31 @@ async function drawClips() {
 }
 async function clipSheet() { const list = await clipList(); sheet('Clipboard history', 'Tap Paste to paste it where the cursor is on the PC.', clipRows(list, () => sheetDone(null)), [['Close', null]]); }
 
+/* a live link to the PC (sound, mic, camera). The app's browser sometimes refuses the PC's own certificate on a
+   brand-new link; the next try reuses the approved session and works. So a link that fails before it opens is tried again. */
+async function liveWS(path, hello, name) {
+  for (let i = 0; i < 6; i++) {
+    const ws = new WebSocket(`${WSP}://${location.host}${path}`); ws.binaryType = 'arraybuffer';
+    const ok = await new Promise(r => { ws.onopen = () => r(true); ws.onclose = () => r(false); });
+    ws.onopen = ws.onclose = null;
+    if (ok) { ws.send(JSON.stringify(hello)); if (i) (typeof slog === 'function' && slog(name + ': link opened on try ' + (i + 1))); return ws; }
+    await new Promise(r => setTimeout(r, 250 * (i + 1)));
+  }
+  (typeof slog === 'function' && slog(name + ': no link after 6 tries'));
+  return null;
+}
+
 /* PC sound, phone mic and camera */
-let snd = null, mic = null, cam = null;
-function startSound() {
-  if (snd) return;
-  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000, latencyHint: 'interactive' });
-  const ws = new WebSocket(`${WSP}://${location.host}/ws/sound`); ws.binaryType = 'arraybuffer'; let at = 0;
-  ws.onopen = () => ws.send(JSON.stringify({ k: KEY }));
+let snd = null, mic = null, cam = null, sndOpening = false;
+async function startSound() {
+  if (snd || sndOpening) return; sndOpening = true;
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000, latencyHint: 'interactive' }); ctx.resume();  /* made in the tap, so it may play */
+  const ws = await liveWS('/ws/sound', { k: KEY }, 'sound'); sndOpening = false;
+  if (!ws) { ctx.close(); toast('Could not reach the PC', 1); return; }
+  let at = 0;
+  /* the phone only listens here, so it says "still here" every 5 s; else the PC thinks it left after 15 s */
+  const alive = setInterval(() => { if (ws.readyState === 1) ws.send('{"p":1}'); }, 5000);
+  ws.addEventListener('close', () => clearInterval(alive));
   ws.onmessage = e => {
     if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.err) { toast(m.err, 1); stopSound(); } else if (m.dev) toast(m.quiet ? 'PC sound now plays on the phone only' : 'PC sound on the phone (the laptop keeps playing: ' + m.dev + ')'); return; }
     const a = new Int16Array(e.data), n = a.length / 2; if (!n) return;
@@ -194,48 +212,145 @@ function startSound() {
 function stopSound() { if (!snd) return; const s = snd; snd = null; s.ws.onclose = null; s.ws.close(); s.ctx.close(); soundUI(); }
 function soundUI() { $$('.xsnd').forEach(b => { b.classList.toggle('on', !!snd); }); }
 const canMedia = () => !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia);
+/* phone mic: the sound is taken on its own audio thread (AudioWorklet) in 10 ms pieces and sent raw.
+   Discord and other apps clean the voice themselves; the phone's own "phone call" cleanup on top makes it muffled. */
+const MIC_WORKLET = `class P extends AudioWorkletProcessor {
+  constructor() { super(); this.n = Math.round(sampleRate / 100); this.b = new Int16Array(this.n); this.i = 0; }
+  process(inp) {
+    const f = inp[0] && inp[0][0]; if (!f) return true;
+    for (let k = 0; k < f.length; k++) {
+      const v = f[k] < -1 ? -1 : f[k] > 1 ? 1 : f[k]; this.b[this.i++] = v * 32767;
+      if (this.i === this.n) { this.port.postMessage(this.b.buffer, [this.b.buffer]); this.b = new Int16Array(this.n); this.i = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor('deck-mic', P);`;
 async function startMic() {
   if (mic) return;
-  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); } catch (e) { toast('No microphone permission', 1); return false; }
-  const ctx = new AudioContext({ sampleRate: 48000 }), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(1024, 1, 1);
-  const ws = new WebSocket(`${WSP}://${location.host}/ws/mic`); ws.binaryType = 'arraybuffer';
-  ws.onopen = () => ws.send(JSON.stringify({ k: KEY }));
+  const clean = get('deckMicClean') === '1';
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: clean, noiseSuppression: clean, autoGainControl: clean, channelCount: 1, sampleRate: 48000 } }); }
+  catch (e) { toast('No microphone permission', 1); return false; }
+  const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' }), src = ctx.createMediaStreamSource(stream);
+  const ws = await liveWS('/ws/mic', { k: KEY, rate: ctx.sampleRate }, 'mic');
+  if (!ws) { ctx.close(); stream.getTracks().forEach(t => t.stop()); toast('Could not reach the PC', 1); return false; }
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.err) { toast(m.err, 1); stopMic(); } else if (m.ok) toast('Phone mic works on the PC. In apps choose "CABLE Output" as the microphone'); };
   ws.onclose = () => { if (mic?.ws === ws) stopMic(); };
-  proc.onaudioprocess = e => { if (ws.readyState !== 1 || ws.bufferedAmount > 48000) return; const f = e.inputBuffer.getChannelData(0), a = new Int16Array(f.length); for (let i = 0; i < f.length; i++) a[i] = Math.max(-1, Math.min(1, f[i])) * 32767; ws.send(a.buffer); };
-  src.connect(proc); proc.connect(ctx.destination); mic = { ws, ctx, stream }; drawMedia();
+  /* more than 60 ms waiting to leave the phone = the Wi-Fi is behind: drop, so the delay never builds up */
+  const out = buf => { if (ws.readyState === 1 && ws.bufferedAmount < ctx.sampleRate * 2 * 0.06) ws.send(buf); };
+  let node;
+  try {
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([MIC_WORKLET], { type: 'application/javascript' })));
+    node = new AudioWorkletNode(ctx, 'deck-mic', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1 });
+    node.port.onmessage = e => out(e.data);
+  } catch (e) {  /* older phones: the old way, on the page thread */
+    node = ctx.createScriptProcessor(512, 1, 1);
+    node.onaudioprocess = e => { const f = e.inputBuffer.getChannelData(0), a = new Int16Array(f.length); for (let i = 0; i < f.length; i++) a[i] = Math.max(-1, Math.min(1, f[i])) * 32767; out(a.buffer); };
+    node.connect(ctx.destination);
+  }
+  src.connect(node); ctx.resume(); mic = { ws, ctx, stream, node }; drawMedia();
 }
-function stopMic() { if (!mic) return; const m = mic; mic = null; m.ws.onclose = null; m.ws.close(); m.ctx.close(); m.stream.getTracks().forEach(t => t.stop()); drawMedia(); }
+function stopMic() { if (!mic) return; const m = mic; mic = null; m.ws.onclose = null; m.ws.close(); try { m.node.disconnect(); } catch (e) {} m.ctx.close(); m.stream.getTracks().forEach(t => t.stop()); drawMedia(); }
+/* webcam: one picture on its way at a time, always a fresh one, so what the PC shows is never old */
+const CAMQ = { smooth: [640, 0.6, 'Smooth'], normal: [960, 0.65, 'Normal'], sharp: [1280, 0.72, 'Sharp'] };
+const camQ = () => CAMQ[get('deckCamQ')] || CAMQ.normal;
+/* three ways to turn a camera frame into a JPEG; phones differ a lot (one Xiaomi needed 280 ms the first way) */
+const CAMWAYS = {
+  gpu: () => { const c = document.createElement('canvas'), g = c.getContext('2d', { alpha: false, desynchronized: true });
+    return { enc: (v, w, h, q) => { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } g.drawImage(v, 0, 0, w, h); return new Promise(r => c.toBlob(r, 'image/jpeg', q)); } }; },
+  cpu: () => { const c = document.createElement('canvas'), g = c.getContext('2d', { alpha: false, willReadFrequently: true });
+    return { enc: (v, w, h, q) => { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } g.drawImage(v, 0, 0, w, h); return new Promise(r => c.toBlob(r, 'image/jpeg', q)); } }; },
+  worker: () => {
+    if (!window.OffscreenCanvas || !window.createImageBitmap) return null;
+    const src = `let c, g; onmessage = async e => { const { bm, w, h, q } = e.data;
+      if (!c || c.width !== w || c.height !== h) { c = new OffscreenCanvas(w, h); g = c.getContext('2d', { alpha: false }); }
+      g.drawImage(bm, 0, 0, w, h); bm.close(); const b = await c.convertToBlob({ type: 'image/jpeg', quality: q }); const a = await b.arrayBuffer(); postMessage(a, [a]); };`;
+    const wk = new Worker(URL.createObjectURL(new Blob([src], { type: 'application/javascript' }))); let res = null;
+    wk.onmessage = e => { const r = res; res = null; r?.(e.data); };
+    return { enc: async (v, w, h, q) => { const bm = await createImageBitmap(v, { resizeWidth: w, resizeHeight: h }); return new Promise(r => { res = r; wk.postMessage({ bm, w, h, q }, [bm]); }); }, stop: () => wk.terminate() };
+  },
+};
+async function camPickWay(v, w, h, q) {
+  const key = 'deckCamWay' + w, saved = get(key);
+  if (saved && CAMWAYS[saved]) { const x = CAMWAYS[saved](); if (x) return [saved, x]; }
+  const times = {}; let best = null;
+  for (const name of ['cpu', 'worker', 'gpu']) {
+    let x; try { x = CAMWAYS[name](); } catch (e) { x = null; } if (!x) continue;
+    const ms = [];
+    try {
+      for (let i = 0; i < 4; i++) { const t = performance.now(); const b = await x.enc(v, w, h, q); if (!b) throw 0; ms.push(performance.now() - t); if (ms[0] > 400) break; }
+    } catch (e) { x.stop?.(); continue; }
+    const m = Math.round(ms.length > 1 ? Math.min(...ms.slice(1)) : ms[0]); times[name] = m;
+    if (!best || m < best[2]) { best?.[1].stop?.(); best = [name, x, m]; } else x.stop?.();
+  }
+  (typeof slog === 'function' && slog('cam: timed the ways at ' + w + 'px: ' + JSON.stringify(times) + ', using ' + best?.[0]));
+  if (best) put(key, best[0]);
+  return best ? [best[0], best[1]] : ['gpu', CAMWAYS.gpu()];
+}
 async function startCam(facing) {
-  if (cam) stopCam();
-  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); } catch (e) { toast('No camera permission', 1); return false; }
+  (typeof slog === 'function' && slog('cam: start ' + facing + ', ' + camQ()[2]));
+  if (cam) stopCam('switching');
+  const [maxW, quality] = camQ();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: maxW }, height: { ideal: Math.round(maxW * 9 / 16) }, frameRate: { ideal: 30 } }, audio: false }); }
+  catch (e) { (typeof slog === 'function' && slog('cam: camera refused: ' + e.name + ' ' + e.message)); toast('No camera permission', 1); return false; }
   const v = el('video'); v.playsInline = true; v.muted = true; v.srcObject = stream; await v.play().catch(() => {});
-  const c = document.createElement('canvas'), g = c.getContext('2d'), ws = new WebSocket(`${WSP}://${location.host}/ws/cam`);
-  ws.onopen = () => ws.send(JSON.stringify({ k: KEY }));
-  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.err) { toast(m.err, 1); stopCam(); } else if (m.cam) toast('Webcam on the PC: ' + m.cam); };
-  ws.onclose = () => { if (cam?.ws === ws) stopCam(); };
+  const ws = await liveWS('/ws/cam', { k: KEY }, 'cam');
+  if (!ws) { stream.getTracks().forEach(t => t.stop()); toast('Could not reach the PC', 1); return false; }
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.err) { toast(m.err, 1); stopCam('PC error: ' + m.err); } else if (m.cam) toast('Webcam on the PC: ' + m.cam); };
+  ws.onclose = e => { (typeof slog === 'function' && slog('cam: link closed, code ' + e.code + ', sent ' + st.n)); if (cam?.ws === ws) stopCam('link closed'); };
+  const st = { n: 0, bytes: 0, enc: 0, t: performance.now() };
+  let busy = false, way = null;
   cam = { ws, stream, v, facing };
-  const tick = () => {
+  const grab = async () => {
     if (!cam || cam.ws !== ws) return;
-    if (ws.readyState === 1 && ws.bufferedAmount < 300000 && v.videoWidth) {
-      const w = Math.min(1280, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth); if (c.width !== w) { c.width = w; c.height = h; }
-      g.drawImage(v, 0, 0, w, h); c.toBlob(b => { if (b && ws.readyState === 1) ws.send(b); }, 'image/jpeg', 0.72);
+    /* wait while the last picture is still leaving the phone: sending more would only queue old pictures */
+    if (busy || ws.readyState !== 1 || ws.bufferedAmount > 2000 || !v.videoWidth) return next();
+    busy = true;
+    try {
+      const w = Math.min(maxW, v.videoWidth) & ~1, h = Math.round(w * v.videoHeight / v.videoWidth) & ~1;
+      if (!way) { way = await camPickWay(v, w, h, quality); cam.way = way[1]; st.t = performance.now(); }
+      const t0 = performance.now();
+      let b = await way[1].enc(v, w, h, quality);
+      if (b instanceof Blob) b = await b.arrayBuffer();  /* one piece, not a Blob that the browser cuts up */
+      if (b && ws.readyState === 1 && cam?.ws === ws) {
+        ws.send(b);
+        st.n++; st.bytes += b.byteLength; st.enc += performance.now() - t0;
+        if (!st.first) { st.first = 1; (typeof slog === 'function' && slog('cam: first frame ' + w + 'x' + h + ' ' + b.byteLength + ' bytes, way ' + way[0])); }
+      }
+    } catch (e) {}
+    busy = false;
+    const now = performance.now();
+    if (now - st.t > 10000 && st.n) {
+      const secs = (now - st.t) / 1000;
+      (typeof slog === 'function' && slog(`cam: ${(st.n / secs).toFixed(1)} pictures/s, ${Math.round(st.bytes / st.n / 1024)} KB each, ${Math.round(st.enc / st.n)} ms to make one (${way?.[0]})`));
+      st.n = 0; st.bytes = 0; st.enc = 0; st.t = now;
     }
-    setTimeout(tick, 40);
+    next();
   };
-  tick(); drawMedia();
+  /* the next picture when the camera has a new one (or every 33 ms where that is not known) */
+  const next = () => { if (!cam || cam.ws !== ws) return; if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => grab()); else setTimeout(grab, 33); };
+  next(); drawMedia();
 }
-function stopCam() { if (!cam) return; const c = cam; cam = null; c.ws.onclose = null; c.ws.close(); c.stream.getTracks().forEach(t => t.stop()); drawMedia(); }
+function stopCam(why) { (typeof slog === 'function' && slog('cam: ' + 'stop: ' + (why || 'switched off'))); if (!cam) return; const c = cam; cam = null; c.way?.stop?.(); c.ws.onclose = null; c.ws.close(); c.stream.getTracks().forEach(t => t.stop()); drawMedia(); }
+/* three boxes: PC sound, phone mic, webcam */
 function drawMedia() {
-  const c = card('xMedia', 'PC sound, phone mic and camera'), m = X.media || {};
-  const s = tgl('PC sound on this phone', !!snd, on => { on ? startSound() : stopSound(); }); s.classList.add('xsnd');
-  c.append(s);
-  if (!canMedia()) { c.append(el('p', 'hint', 'Mic and camera work inside the Phone Deck app (it connects encrypted). In a browser they are blocked.')); return; }
-  c.append(tgl('Phone mic as PC microphone', !!mic, on => on ? startMic() : stopMic()));
-  if (!m.cable) c.append(el('p', 'hint', 'Needs VB-Audio Cable on the PC. Then apps use "CABLE Output" as the microphone.'));
-  c.append(tgl('Phone camera as PC webcam', !!cam, on => on ? startCam(cam?.facing || 'user') : stopCam()));
-  if (cam) { const p = cam.v; p.className = 'xprev'; c.append(p, xbtn('Switch camera', () => startCam(cam.facing === 'user' ? 'environment' : 'user'))); }
-  if (!m.camlib) c.append(el('p', 'hint', 'Needs OBS Studio on the PC (only installed, not open). In apps choose "OBS Virtual Camera".'));
+  const m = X.media || {};
+  const c = card('xMedia', 'PC sound on the phone');
+  const s = tgl('Play the PC sound on this phone', !!snd, on => { on ? startSound() : stopSound(); }); s.classList.add('xsnd');
+  c.append(s, el('p', 'hint desc', 'The laptop goes quiet while the phone plays.'));
+  const mc = card('xMic', 'Phone as PC microphone'), wc = card('xCam', 'Phone as PC webcam');
+  if (!canMedia()) { const h = 'Works inside the Phone Deck app (it connects encrypted). In a browser it is blocked.'; mc.append(el('p', 'hint', h)); wc.append(el('p', 'hint', h)); return; }
+  mc.append(tgl('Phone mic as PC microphone', !!mic, on => on ? startMic() : stopMic()));
+  mc.append(tgl('Phone cleans the sound (echo, noise)', get('deckMicClean') === '1', on => { put('deckMicClean', on ? '1' : '0'); if (mic) { stopMic(); startMic(); } }),
+    el('p', 'hint desc', 'Leave it off for Discord: Discord cleans the voice itself, and doing it twice sounds muffled.'));
+  mc.append(el('p', m.cable ? 'hint desc' : 'hint', m.cable ? 'In apps choose "CABLE Output" as the microphone.' : 'Needs VB-Audio Cable on the PC. Then apps use "CABLE Output" as the microphone.'));
+  wc.append(tgl('Phone camera as PC webcam', !!cam, on => on ? startCam(cam?.facing || 'user') : stopCam()));
+  { const seg = el('div', 'seg'); Object.entries(CAMQ).forEach(([k, [w, , n]]) => { const x = el('button', camQ() === CAMQ[k] ? 'on' : '', n); x.onclick = () => { buzz(8); put('deckCamQ', k); if (cam) startCam(cam.facing); else drawMedia(); }; seg.append(x); });
+    wc.append(seg, el('p', 'hint desc', 'Smooth moves best on slow Wi-Fi, Sharp looks best on fast Wi-Fi.')); }
+  if (cam) { const p = cam.v; p.className = 'xprev'; wc.append(p, xbtn('Switch camera', () => startCam(cam.facing === 'user' ? 'environment' : 'user'))); }
+  wc.append(el('p', m.camlib ? 'hint desc' : 'hint', m.camlib ? 'In apps choose "OBS Virtual Camera".' : 'Needs OBS Studio on the PC (only installed, not open). In apps choose "OBS Virtual Camera".'));
 }
 
 /* second screen */
@@ -244,7 +359,7 @@ function drawScreens() {
   if (X.screens.length < 2) { c.append(el('p', 'hint', 'One screen. To use the phone as a second screen, add a virtual screen with "Virtual Driver Control" on the PC, then pick it here.')); return; }
   const seg = el('div', 'seg');
   X.screens.forEach(s => { const b = el('button', s.i === X.screen ? 'on' : '', (s.main ? 'Main' : 'Screen ' + (s.i + 1)) + ` ${s.rect[2]}×${s.rect[3]}`); b.onclick = async () => { buzz(8); const r = await act('screen_pick', { i: s.i }, 'Remote shows ' + b.textContent); if (r?.ok) { X.screen = s.i; drawScreens(); } }; seg.append(b); });
-  c.append(el('p', 'hint', 'Which screen Remote shows and touches. Pick the virtual one to use this phone as a second screen.'), seg);
+  c.append(el('p', 'hint desc', 'Which screen Remote shows and touches. Pick the virtual one to use this phone as a second screen.'), seg);
 }
 
 /* plugins */

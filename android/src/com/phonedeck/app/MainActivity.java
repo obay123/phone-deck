@@ -34,6 +34,7 @@ import android.os.CancellationSignal;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.KeyEvent;
@@ -93,7 +94,9 @@ public class MainActivity extends Activity {
     ValueCallback<Uri[]> fileCb;
     PermissionRequest mediaAsk;
     ConnectivityManager.NetworkCallback netCb;
-    SensorEventListener gyroL;
+    SensorEventListener gyroL, flipL;
+    int flipSt = -1, flipWant = -1;
+    long flipSince;
     BroadcastReceiver installed;
 
     @Override
@@ -116,9 +119,9 @@ public class MainActivity extends Activity {
         getSystemService(NotificationManager.class).createNotificationChannel(ch);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xff10121a);
+        root.setBackgroundColor(0xff07080b);
         web = new WebView(this);
-        web.setBackgroundColor(0xff10121a);
+        web.setBackgroundColor(0xff07080b);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -126,6 +129,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);   // the phone's big-font setting would break the key layout
         s.setAllowFileAccess(false);
+        s.setOffscreenPreRaster(true);   // smoother: the page is drawn ahead, also while it scrolls
         web.addJavascriptInterface(new Bridge(), "DeckApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -144,7 +148,9 @@ public class MainActivity extends Activity {
                 String fp = null;
                 try { fp = Net.sha256(err.getCertificate().getX509Certificate().getEncoded()); } catch (Exception e) { }
                 String p = pin, b = base;
-                if (p != null && p.equalsIgnoreCase(fp) && b != null && err.getUrl() != null && err.getUrl().startsWith(b)) h.proceed();
+                // live links (camera, mic, sound) are wss:// while the page is https://: the same PC
+                String u = err.getUrl() == null ? null : err.getUrl().replaceFirst("^wss://", "https://").replaceFirst("^ws://", "http://");
+                if (p != null && p.equalsIgnoreCase(fp) && b != null && u != null && u.startsWith(b)) h.proceed();
                 else {
                     h.cancel();
                     js("window.toast&&toast('This is not your PC: its certificate changed. Pair again if you reinstalled Phone Deck.',1)");
@@ -226,6 +232,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         if (req == ASK_MEDIA && mediaAsk != null) { grantMedia(mediaAsk); mediaAsk = null; }
+        if (req == ASK_PHOTOS) js("window.onPhotoPerm&&onPhotoPerm(" + (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED ? 1 : 0) + ")");
     }
 
     // ------------------------------------------------------------ screen
@@ -492,6 +499,220 @@ public class MainActivity extends Activity {
         sm.registerListener(gyroL, g, SensorManager.SENSOR_DELAY_GAME);
     }
 
+    // ------------------------------------------------------------ flip to mute: face down / face up
+    void flip(boolean on) {
+        SensorManager sm = getSystemService(SensorManager.class);
+        if (flipL != null) { sm.unregisterListener(flipL); flipL = null; }
+        if (!on) return;
+        Sensor s = sm.getDefaultSensor(Sensor.TYPE_GRAVITY);
+        if (s == null) s = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (s == null) { toast("This phone has no motion sensor.", true); return; }
+        flipSt = -1; flipWant = -1;
+        flipL = new SensorEventListener() {
+            public void onSensorChanged(SensorEvent e) {
+                float z = e.values[2];
+                int w = z < -8f ? 1 : z > -4f ? 0 : flipWant;   // 1 = screen facing the desk
+                long now = SystemClock.uptimeMillis();
+                if (w != flipWant) { flipWant = w; flipSince = now; }
+                if (w >= 0 && w != flipSt && now - flipSince > (w == 1 ? 800 : 300)) {
+                    flipSt = w;
+                    js("window.onFlip&&onFlip(" + w + ")");
+                }
+            }
+            public void onAccuracyChanged(Sensor x, int a) { }
+        };
+        sm.registerListener(flipL, s, SensorManager.SENSOR_DELAY_UI);
+    }
+
+    // ------------------------------------------------------------ desk knock: knocks on the desk next to the phone
+    SensorEventListener knockL;
+    volatile long lastTouch;
+    float[] kLow = new float[3];
+    float kBusy, kMax;
+    long kLast, kFirst, kQuiet;
+    int kCount;
+    boolean kTest;
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        lastTouch = SystemClock.uptimeMillis();   // a tap on the screen shakes the phone too: not a knock
+        return super.dispatchTouchEvent(e);
+    }
+
+    void knock(boolean on, float thr, boolean test) {
+        SensorManager sm = getSystemService(SensorManager.class);
+        if (knockL != null) { sm.unregisterListener(knockL); knockL = null; }
+        if (!on) return;
+        Sensor s = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (s == null) { toast("This phone has no motion sensor.", true); return; }
+        // App 2.8: the app only reports bumps; the page decides what a knock is (so it can be tuned without a new app).
+        // Each report: the strongest bump of the last 40 ms, how much the phone was moving before it, ms since a screen tap.
+        kTest = test; kBusy = 0; kLow = null; kMax = 0;
+        knockL = new SensorEventListener() {
+            float before;
+            public void onSensorChanged(SensorEvent e) {
+                long now = SystemClock.uptimeMillis();
+                float[] v = e.values;
+                if (kLow == null) { kLow = new float[]{v[0], v[1], v[2]}; return; }
+                float dx = v[0] - kLow[0], dy = v[1] - kLow[1], dz = v[2] - kLow[2];
+                for (int i = 0; i < 3; i++) kLow[i] += (v[i] - kLow[i]) * 0.05f;   // the slow part: gravity and tilt
+                float hit = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);       // the sudden part: a knock
+                if (kMax == 0) before = kBusy;                                     // movement just before this bump
+                kBusy = kBusy * 0.97f + hit * 0.03f;
+                if (hit > kMax) kMax = hit;
+                if (now - kLast >= 40) {
+                    if (kMax > 0.05f) js("window.onKnockRaw&&onKnockRaw(" + kMax + "," + before + "," + (now - lastTouch) + ")");
+                    kMax = 0; kLast = now;
+                }
+            }
+            public void onAccuracyChanged(Sensor x, int a) { }
+        };
+        sm.registerListener(knockL, s, 5000);   // 200 times a second: a knock lasts only a few hundredths
+    }
+
+    // ------------------------------------------------------------ room light: the light sensor next to the front camera
+    SensorEventListener lightL;
+    float luxSent = -1;
+    long luxAt;
+
+    void light(boolean on) {
+        SensorManager sm = getSystemService(SensorManager.class);
+        if (lightL != null) { sm.unregisterListener(lightL); lightL = null; }
+        if (!on) return;
+        Sensor s = sm.getDefaultSensor(Sensor.TYPE_LIGHT);
+        if (s == null) { js("window.onLux&&onLux(-1)"); return; }
+        luxSent = -1;
+        lightL = new SensorEventListener() {
+            public void onSensorChanged(SensorEvent e) {
+                float lux = e.values[0];
+                long now = SystemClock.uptimeMillis();
+                boolean big = luxSent < 0 || Math.abs(lux - luxSent) > Math.max(5f, luxSent * 0.25f);
+                if (now - luxAt > (big ? 1500 : 8000)) { luxSent = lux; luxAt = now; js("window.onLux&&onLux(" + lux + ")"); }
+            }
+            public void onAccuracyChanged(Sensor x, int a) { }
+        };
+        sm.registerListener(lightL, s, SensorManager.SENSOR_DELAY_NORMAL);
+    }
+
+    // ------------------------------------------------------------ charger: plugged in or not
+    android.content.BroadcastReceiver powerR;
+
+    boolean charging() {
+        Intent b = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return b != null && b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0;
+    }
+
+    void power(boolean on) {
+        if (powerR != null) { try { unregisterReceiver(powerR); } catch (Exception e) { } powerR = null; }
+        if (!on) return;
+        powerR = new android.content.BroadcastReceiver() {
+            public void onReceive(Context c, Intent i) {
+                js("window.onCharge&&onCharge(" + (Intent.ACTION_POWER_CONNECTED.equals(i.getAction()) ? 1 : 0) + ")");
+            }
+        };
+        android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED);
+        f.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(powerR, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(powerR, f);
+    }
+
+    // ------------------------------------------------------------ desk dial: the phone flat on the desk, turned like a knob
+    SensorEventListener dialL;
+    float dialLast = Float.NaN, dialAcc;
+    long dialAt;
+
+    void dial(boolean on) {
+        SensorManager sm = getSystemService(SensorManager.class);
+        if (dialL != null) { sm.unregisterListener(dialL); dialL = null; }
+        if (!on) return;
+        Sensor s = sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+        if (s == null) s = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        if (s == null) { toast("This phone has no rotation sensor.", true); return; }
+        dialLast = Float.NaN; dialAcc = 0;
+        dialL = new SensorEventListener() {
+            final float[] m = new float[9], o = new float[3];
+            public void onSensorChanged(SensorEvent e) {
+                SensorManager.getRotationMatrixFromVector(m, e.values);
+                SensorManager.getOrientation(m, o);
+                float a = (float) Math.toDegrees(o[0]);       // turn around the up-down line
+                if (!Float.isNaN(dialLast)) {
+                    float d = a - dialLast;
+                    if (d > 180) d -= 360; else if (d < -180) d += 360;
+                    dialAcc += d;
+                }
+                dialLast = a;
+                long now = SystemClock.uptimeMillis();
+                if (Math.abs(dialAcc) >= 1f && now - dialAt > 30) { dialAt = now; float x = dialAcc; dialAcc = 0; js("window.onDial&&onDial(" + x + ")"); }
+            }
+            public void onAccuracyChanged(Sensor x, int a) { }
+        };
+        sm.registerListener(dialL, s, SensorManager.SENSOR_DELAY_GAME);
+    }
+
+    // ------------------------------------------------------------ wave control: the sensor next to the earpiece (near / far)
+    SensorEventListener proxL;
+
+    void prox(boolean on) {
+        SensorManager sm = getSystemService(SensorManager.class);
+        if (proxL != null) { sm.unregisterListener(proxL); proxL = null; }
+        if (!on) return;
+        Sensor s = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY);
+        if (s == null) { js("window.onProx&&onProx(-1)"); return; }
+        final float near = Math.min(s.getMaximumRange(), 5f);
+        proxL = new SensorEventListener() {
+            int last = -1;
+            public void onSensorChanged(SensorEvent e) {
+                int n = e.values[0] < near ? 1 : 0;
+                if (n != last) { last = n; js("window.onProx&&onProx(" + n + ")"); }
+            }
+            public void onAccuracyChanged(Sensor x, int a) { }
+        };
+        sm.registerListener(proxL, s, SensorManager.SENSOR_DELAY_FASTEST);
+    }
+
+    // ------------------------------------------------------------ flick to send: the phone's clipboard and newest photo
+    static final int ASK_PHOTOS = 10;
+
+    /** runs on the main thread and waits for the answer (the bridge calls come on another thread) */
+    String onUi(java.util.concurrent.Callable<String> c) {
+        java.util.concurrent.FutureTask<String> t = new java.util.concurrent.FutureTask<>(c);
+        ui.post(t);
+        try { return t.get(3, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { return ""; }
+    }
+
+    String photoPerm() { return Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_IMAGES" : Manifest.permission.READ_EXTERNAL_STORAGE; }
+
+    /** the newest photo as a small JPEG data URL; "ask" while the permission is being asked, "" if there is none */
+    String lastPhoto() {
+        if (checkSelfPermission(photoPerm()) != PackageManager.PERMISSION_GRANTED) {
+            ui.post(() -> requestPermissions(new String[]{photoPerm()}, ASK_PHOTOS));
+            return "ask";
+        }
+        try (android.database.Cursor c = getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED}, null, null,
+                MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+            if (c == null || !c.moveToFirst()) return "";
+            Uri u = android.content.ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0));
+            long added = c.getLong(1);
+            android.graphics.Bitmap bm;
+            if (Build.VERSION.SDK_INT >= 28) {
+                bm = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(getContentResolver(), u), (d, info, src) -> {
+                    int w = info.getSize().getWidth(), h = info.getSize().getHeight(), m = Math.max(w, h);
+                    if (m > 2048) d.setTargetSize(w * 2048 / m, h * 2048 / m);
+                    d.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
+                });
+            } else {
+                bm = MediaStore.Images.Media.getBitmap(getContentResolver(), u);
+            }
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, o);
+            bm.recycle();
+            return added + "|data:image/jpeg;base64," + android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     // ------------------------------------------------------------ updating the app from the PC
     static int[] ver(String v) {
         String[] p = v.split("\\.");
@@ -632,6 +853,11 @@ public class MainActivity extends Activity {
         try { ((ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception e) { }
         try { unregisterReceiver(installed); } catch (Exception e) { }
         gyro(false);
+        flip(false);
+        knock(false, 0, false);
+        light(false);
+        power(false);
+        dial(false);
         bg.shutdownNow();
         web.destroy();
         super.onDestroy();
@@ -914,6 +1140,101 @@ public class MainActivity extends Activity {
         // ---- air mouse, app update
         @JavascriptInterface
         public void gyro(boolean on) { ui.post(() -> MainActivity.this.gyro(on)); }
+
+        @JavascriptInterface
+        public void flip(boolean on) { ui.post(() -> MainActivity.this.flip(on)); }
+
+        @JavascriptInterface
+        public void knock(boolean on, float thr, boolean test) { ui.post(() -> MainActivity.this.knock(on, thr, test)); }
+
+        @JavascriptInterface
+        public void light(boolean on) { ui.post(() -> MainActivity.this.light(on)); }
+
+        @JavascriptInterface
+        public boolean charging() { return MainActivity.this.charging(); }
+
+        @JavascriptInterface
+        public void power(boolean on) { ui.post(() -> MainActivity.this.power(on)); }
+
+        @JavascriptInterface
+        public void dial(boolean on) { ui.post(() -> MainActivity.this.dial(on)); }
+
+        @JavascriptInterface
+        public void awake(boolean on) { screenOn(on); }
+
+        @JavascriptInterface
+        public void prox(boolean on) { ui.post(() -> MainActivity.this.prox(on)); }
+
+        /** the phone's copied text (the app is in front, so Android lets it read) */
+        @JavascriptInterface
+        public String clip() {
+            return onUi(() -> {
+                android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+                android.content.ClipData d = cm == null ? null : cm.getPrimaryClip();
+                if (d == null || d.getItemCount() == 0) return "";
+                CharSequence t = d.getItemAt(0).coerceToText(MainActivity.this);
+                return t == null ? "" : t.toString();
+            });
+        }
+
+        @JavascriptInterface
+        public void setClip(String text) {
+            ui.post(() -> {
+                android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Phone Deck", text));
+            });
+        }
+
+        /** "seconds|data:image/jpeg;base64,…" of the newest photo, "ask" while asking for the permission, or "" */
+        @JavascriptInterface
+        public String lastPhoto() { return MainActivity.this.lastPhoto(); }
+
+        /** Behind-you alert: how many faces are in this small camera picture. Found on the phone; the picture goes nowhere. */
+        @JavascriptInterface
+        public int faces(String dataUrl) {
+            try {
+                byte[] b = android.util.Base64.decode(dataUrl.substring(dataUrl.indexOf(',') + 1), android.util.Base64.DEFAULT);
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;   // the face finder only takes this kind
+                android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
+                if (bm == null) return -1;
+                int w = bm.getWidth() & ~1, h = bm.getHeight();
+                if (w != bm.getWidth()) bm = android.graphics.Bitmap.createBitmap(bm, 0, 0, w, h);
+                android.media.FaceDetector.Face[] f = new android.media.FaceDetector.Face[6];
+                int n = new android.media.FaceDetector(w, h, f.length).findFaces(bm, f);
+                bm.recycle();
+                return n;
+            } catch (Exception e) {
+                return -1;
+            }
+        }
+
+        /** App 3.0, posture nudge and fell-asleep pause: where each face is. "x,y,eyes,confidence;..." in picture pixels (x,y = between the eyes). */
+        @JavascriptInterface
+        public String faceBox(String dataUrl) {
+            try {
+                byte[] b = android.util.Base64.decode(dataUrl.substring(dataUrl.indexOf(',') + 1), android.util.Base64.DEFAULT);
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
+                android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
+                if (bm == null) return "x";
+                int w = bm.getWidth() & ~1, h = bm.getHeight();
+                if (w != bm.getWidth()) bm = android.graphics.Bitmap.createBitmap(bm, 0, 0, w, h);
+                android.media.FaceDetector.Face[] f = new android.media.FaceDetector.Face[6];
+                int n = new android.media.FaceDetector(w, h, f.length).findFaces(bm, f);
+                bm.recycle();
+                StringBuilder s = new StringBuilder();
+                android.graphics.PointF p = new android.graphics.PointF();
+                for (int i = 0; i < n; i++) {
+                    f[i].getMidPoint(p);
+                    if (i > 0) s.append(';');
+                    s.append(Math.round(p.x)).append(',').append(Math.round(p.y)).append(',').append(Math.round(f[i].eyesDistance())).append(',').append(String.format(java.util.Locale.US, "%.2f", f[i].confidence()));
+                }
+                return s.toString();
+            } catch (Exception e) {
+                return "x";
+            }
+        }
 
         @JavascriptInterface
         public void checkApp() { MainActivity.this.checkApp(); }

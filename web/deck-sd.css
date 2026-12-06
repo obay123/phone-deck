@@ -5,37 +5,39 @@
   --bed:#07080b;--cap1:#1b1e26;--cap2:#121419;--edge:#000;--line:#2b2f3a;--panel:#111318;--well:#0a0b0e;
   --rim:#23262f;--rim2:#2e323d;--face:#0d0f13;--rad:12px;--radP:16px}
 
+/* Kept cheap for phones: no filter effects and no blurred shadows on keys (they made scrolling heavy). */
+.boot .key{animation:none}
 /* ---------- frame ---------- */
 html,body{overflow:clip}
 #app{overflow:clip}  /* the hidden mic badge sat below the screen and let the page jump */
 #app{background:radial-gradient(70% 120% at 0 100%,color-mix(in oklab,var(--amb) 16%,transparent),transparent 70%),var(--bed)}
 nav{gap:6px;padding:8px 8px calc(8px + var(--rb,0px))}
 nav button{border-radius:var(--rad);background:var(--face);box-shadow:inset 0 0 0 1px var(--rim);font-size:11px;letter-spacing:.02em;gap:4px;z-index:1}
-nav button.on{background:color-mix(in oklab,var(--amb) 30%,var(--face));box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--amb) 70%,#fff 10%),0 0 14px color-mix(in oklab,var(--amb) 35%,transparent)}
+nav button.on{background:color-mix(in oklab,var(--amb) 30%,var(--face));box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--amb) 70%,#fff 10%)}
 nav svg{font-size:21px}
-nav .on svg{transform:none;filter:drop-shadow(0 0 6px color-mix(in oklab,var(--amb) 80%,#fff))}
+nav .on svg{transform:none}
 #pill{display:none}
 #micBadge{border-radius:var(--rad)}
 
 /* ---------- keys: a bezel with a lit screen ---------- */
 .key{border-radius:var(--rad);padding:6px 5px 7px;gap:5px;font:600 12px/1.1 var(--disp);letter-spacing:.01em;color:#eceef3;
-  background:radial-gradient(130% 95% at 50% 8%,color-mix(in oklab,var(--f) 26%,#1c1f27),color-mix(in oklab,var(--f) 6%,var(--face)) 72%);
-  box-shadow:inset 0 0 0 1px var(--rim2),inset 0 1px 0 1px #ffffff0d,0 2px 0 #000,0 4px 10px #0009;
-  transition:transform .18s var(--spring),box-shadow .2s var(--out),filter .2s,opacity .2s,background .25s}
-.key .i{font-size:30px;filter:drop-shadow(0 0 8px color-mix(in oklab,var(--f) 55%,transparent))}
-.key .i img{width:40px;height:40px;padding:0;border-radius:9px;background:none;filter:drop-shadow(0 2px 6px #000a)}
+  background:linear-gradient(color-mix(in oklab,var(--f) 22%,#1c1f27),color-mix(in oklab,var(--f) 5%,var(--face)) 75%);
+  box-shadow:inset 0 0 0 1px var(--rim2),0 2px 0 #000;
+  transition:transform .16s var(--out),opacity .2s}
+.key .i{font-size:30px}
+.key .i img{width:40px;height:40px;padding:0;border-radius:9px;background:none}
 .key .n{-webkit-line-clamp:1;overflow-wrap:normal;white-space:nowrap;text-overflow:ellipsis;display:block;opacity:.92}
-.key:active,.key.dn{transform:scale(.93);filter:brightness(1.35);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--f) 70%,#fff),0 0 0 #000,0 0 16px color-mix(in oklab,var(--f) 40%,transparent);transition-duration:.05s}
+.key:active,.key.dn{transform:scale(.93);box-shadow:inset 0 0 0 2px color-mix(in oklab,var(--f) 75%,#fff);transition-duration:.05s}
 .key.w2{gap:14px;font-size:16px;padding:6px 16px}
 .key.w2 .n{-webkit-line-clamp:2;white-space:normal;display:-webkit-box}
 .key.w2 .i{font-size:32px}
 .key.run::after{left:auto;right:8px;top:8px;bottom:auto;width:7px;height:7px;margin:0;border-radius:50%}
-.key.on{background:radial-gradient(130% 95% at 50% 8%,color-mix(in oklab,var(--amb) 60%,#1c1f27),color-mix(in oklab,var(--amb) 22%,var(--face)) 75%);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--amb) 80%,#fff 15%),0 2px 0 #000,0 0 14px color-mix(in oklab,var(--amb) 35%,transparent)}
-.key.good{background:radial-gradient(130% 95% at 50% 8%,color-mix(in oklab,var(--ok) 45%,#1c1f27),var(--face) 75%)}
-.key.cut{background:radial-gradient(130% 95% at 50% 8%,color-mix(in oklab,var(--bad) 40%,#1c1f27),color-mix(in oklab,var(--bad) 10%,var(--face)) 75%)}
+.key.on{background:linear-gradient(color-mix(in oklab,var(--amb) 55%,#1c1f27),color-mix(in oklab,var(--amb) 20%,var(--face)) 75%);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--amb) 80%,#fff 15%),0 2px 0 #000}
+.key.good{background:linear-gradient(color-mix(in oklab,var(--ok) 40%,#1c1f27),var(--face) 75%)}
+.key.cut{background:linear-gradient(color-mix(in oklab,var(--bad) 36%,#1c1f27),color-mix(in oklab,var(--bad) 10%,var(--face)) 75%)}
 .key.busy::before{border-radius:var(--rad)}
 .key.add{background:var(--well);box-shadow:inset 0 0 0 1px var(--rim);color:var(--mist)}
-.key.add .i{filter:none;font-size:24px}
+.key.add .i{font-size:24px}
 .key.drop{box-shadow:inset 0 0 0 2px var(--bone)}
 .x i{background:var(--bad);color:#200}
 
@@ -43,7 +45,7 @@ nav .on svg{transform:none;filter:drop-shadow(0 0 6px color-mix(in oklab,var(--a
 #p-deck{gap:10px 10px}
 .kp{grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
 .now{border-radius:var(--radP);background:var(--panel);box-shadow:inset 0 0 0 1px var(--rim)}
-.now.mus .art{opacity:.16}
+.now .art{display:none}  /* a big blurred copy of the cover: slow to draw on phones, barely visible */
 .cover{border-radius:10px;box-shadow:inset 0 0 0 1px #ffffff14}
 .ctl .big{border-radius:var(--rad);background:var(--bone)}
 .ctl button:not(.big){border-radius:10px}
@@ -102,7 +104,7 @@ input[type=range]::-webkit-slider-thumb{border-radius:4px;width:14px;height:20px
 #pad{background-image:radial-gradient(#ffffff0d 1px,transparent 1.2px);background-size:16px 16px}
 .padside .key{border-radius:10px}
 #gpad{background:var(--bed)}
-.gp{background:radial-gradient(120% 100% at 50% 10%,#23262f,var(--face));box-shadow:inset 0 0 0 1px var(--rim2),0 3px 0 #000}
+.gp{background:linear-gradient(#23262f,var(--face));box-shadow:inset 0 0 0 1px var(--rim2),0 3px 0 #000}
 .gp.sh,.gp.sm{border-radius:var(--rad)}
 
 /* ---------- tools ---------- */
@@ -116,7 +118,7 @@ input[type=range]::-webkit-slider-thumb{border-radius:4px;width:14px;height:20px
 
 /* ---------- sheets, notes ---------- */
 #sheet{background:#000000c4}
-#sheet .in{background:var(--panel);border-radius:20px;box-shadow:inset 0 0 0 1px var(--rim2),0 24px 60px #000}
+#sheet .in{background:var(--panel);border-radius:20px;box-shadow:inset 0 0 0 1px var(--rim2)}
 .agrid .key{height:88px}
 #toast{border-radius:var(--rad)}
 #lost{border-radius:var(--rad);background:var(--panel);box-shadow:inset 0 0 0 1px var(--rim2)}
@@ -149,3 +151,8 @@ input[type=range]::-webkit-slider-thumb{border-radius:4px;width:14px;height:20px
   body.inapp nav{padding-left:0;padding-right:0}
   body.inapp nav button{width:54px;margin-left:7px}
 }
+
+/* empty spots in the key grid: recessed, not tappable */
+.ek{display:block;border-radius:var(--rad);background:#0b0c10;box-shadow:inset 0 0 0 1px #1a1c23,inset 0 2px 6px #000;pointer-events:none;min-height:0}
+#keys.editing .ek{display:none}
+@media (orientation:portrait){ #keys .ek{aspect-ratio:1} }

@@ -52,8 +52,10 @@ class WS:
         return b
 
     def _msg(self, limit):
-        """(opcode, data) of the next text or binary message."""
+        """(opcode, data) of the next text or binary message. Browsers send big ones (a camera picture
+        handed over as a Blob) in several pieces: the pieces are joined here."""
         try:
+            whole, kind = None, 0
             while True:
                 a, b = self._read(2)
                 n = b & 127
@@ -61,18 +63,32 @@ class WS:
                     n = struct.unpack(">H", self._read(2))[0]
                 elif n == 127:
                     n = struct.unpack(">Q", self._read(8))[0]
-                if not a & 128 or not b & 128 or n > limit:  # pieces, unmasked or too big
+                if not b & 128 or n > limit:  # unmasked or too big
                     raise Gone
                 m = self._read(4)
                 d = self._read(n)
                 if n:
                     d = (int.from_bytes(d, "big") ^ int.from_bytes((m * (n // 4 + 1))[:n], "big")).to_bytes(n, "big")
-                op = a & 15
+                op, last = a & 15, a & 128
+                if op >= 8:  # ping, pong and close may come between the pieces of a message
+                    if op == 9:
+                        self._send(10, d)
+                    elif op == 8:
+                        raise Gone
+                    continue
                 if op in (1, 2):
-                    return op, d
-                if op == 9:
-                    self._send(10, d)
-                elif op == 8:
+                    if whole is not None:  # a new message before the last one ended
+                        raise Gone
+                    if last:
+                        return op, d
+                    whole, kind = bytearray(d), op
+                elif op == 0 and whole is not None:  # the next piece
+                    whole += d
+                    if len(whole) > limit:
+                        raise Gone
+                    if last:
+                        return kind, bytes(whole)
+                else:
                     raise Gone
         except (OSError, ValueError):
             raise Gone
@@ -305,6 +321,8 @@ _u = ctypes.WinDLL("user32")
 _u.LoadCursorW.argtypes, _u.LoadCursorW.restype = [wt.HINSTANCE, ctypes.c_void_p], wt.HANDLE
 _SHAPES = {}
 INPUT = {"touch", "mouse", "scroll", "zoom", "click", "button", "livetype", "keyhold", "pad"}
+# deck keys that also go over the open link: no new request per tap
+FAST = {"keys", "media", "volume", "volstep", "mute", "mic"}
 
 
 def pointer():
@@ -355,7 +373,7 @@ def control(h, key, do):
                     ws.text({"p": 1})
                 elif "show" in m:
                     st["show"] = bool(m["show"])
-                elif m.get("a") in INPUT:
+                elif m.get("a") in INPUT or m.get("a") in FAST:
                     b = m.get("b") or {}
                     if m["a"] == "button":
                         (held.add if b.get("down") else held.discard)(b.get("button"))

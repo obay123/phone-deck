@@ -9,6 +9,7 @@ import io
 import json
 import os
 import threading
+from collections import deque
 import time
 import warnings
 
@@ -185,7 +186,9 @@ def sound(h, check):
 
 
 def mic(h, check):
-    """The phone's microphone plays into VB-Audio Cable, so PC apps hear it as a microphone."""
+    """The phone's microphone plays into VB-Audio Cable, so PC apps hear it as a microphone.
+    Sound waits in a short queue: at most about 100 ms, older sound is dropped when Wi-Fi brings it late,
+    so the delay stays small however long the call is."""
     try:
         ws = live.hello(h, check)
     except live.Gone:
@@ -198,15 +201,50 @@ def mic(h, check):
         if cable is None:
             ws.text({"err": "Install VB-Audio Cable on the PC first (Tools > Phone as mic and camera)."})
             return
-        ws.text({"ok": 1, "dev": "CABLE Output"})
+        hello = getattr(h, "ws_hello", {}) or {}
+        rate = int(hello.get("rate") or 48000)
+        if rate not in (8000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000):
+            rate = 48000
+        piece = rate // 100                     # 10 ms
+        keep, most = piece * 4, piece * 10      # after a hiccup: back to 40 ms; never more than 100 ms waiting
+        q, lock, gone, stats = deque(), threading.Lock(), {"v": False}, {"dropped": 0, "got": 0}
+        queued = [0]
+
+        def reader():
+            try:
+                while True:
+                    b = ws.recv_bytes()
+                    if not b:
+                        continue
+                    a = np.frombuffer(b, "<i2").astype("float32") / 32768
+                    with lock:
+                        q.append(a)
+                        queued[0] += len(a)
+                        stats["got"] += len(a)
+                        if queued[0] > most:
+                            while queued[0] > keep and q:
+                                queued[0] -= len(q.popleft())
+                                stats["dropped"] += 1
+                    STATE["mic"] = time.time()
+            except Exception:
+                gone["v"] = True
+
+        threading.Thread(target=reader, daemon=True).start()
+        ws.text({"ok": 1, "dev": "CABLE Output", "rate": rate})
         STATE["mic"] = time.time()
-        with cable.player(samplerate=48000, channels=1, blocksize=480) as p:
-            while True:
-                b = ws.recv_bytes()
-                if not b:
-                    continue
-                p.play(np.frombuffer(b, "<i2").astype("float32") / 32768)
-                STATE["mic"] = time.time()
+        silence = np.zeros(piece, "float32")
+        t0 = time.time()
+        with cable.player(samplerate=rate, channels=1, blocksize=piece) as p:
+            while not gone["v"]:
+                with lock:
+                    a = q.popleft() if q else None
+                    if a is not None:
+                        queued[0] -= len(a)
+                p.play(a if a is not None else silence)   # play() keeps real time, so this loop never runs ahead
+                if time.time() - t0 > 30:
+                    t0 = time.time()
+                    print(time.strftime("%H:%M:%S") + f"  phone mic: {rate} Hz, waiting {queued[0] * 1000 // rate} ms, "
+                          f"late pieces dropped {stats['dropped']}", flush=True)
     except (live.Gone, ValueError):
         pass
     except Exception as e:
@@ -220,22 +258,40 @@ def mic(h, check):
 
 
 def cam(h, check):
-    """JPEG pictures from the phone camera become a webcam on the PC."""
+    """JPEG pictures from the phone camera become a webcam on the PC.
+    One thread takes pictures off the network, another shows them; when pictures come faster than they can
+    be shown, only the newest is shown, so the webcam never runs behind."""
     try:
         ws = live.hello(h, check)
     except live.Gone:
         return
     camera = None
+    latest, ready, gone = [None], threading.Event(), {"v": False}
+
+    def reader():
+        try:
+            while True:
+                b = ws.recv_bytes()
+                if b:
+                    latest[0] = b  # an older picture not shown yet is simply replaced
+                    ready.set()
+        except Exception:
+            gone["v"] = True
+            ready.set()
+
     try:
         import numpy as np
         import pyvirtualcam
         from PIL import Image
+        threading.Thread(target=reader, daemon=True).start()
         ws.text({"ok": 1})
         STATE["cam"] = time.time()
-        size = None
-        while True:
-            b = ws.recv_bytes()
-            if not b:
+        size, shown, skipped, got, t0 = None, 0, 0, 0, time.time()
+        while not gone["v"]:
+            ready.wait(5)
+            ready.clear()
+            b, latest[0] = latest[0], None
+            if b is None:
                 continue
             img = Image.open(io.BytesIO(b)).convert("RGB")
             if img.size != size:
@@ -248,15 +304,21 @@ def cam(h, check):
                     camera = pyvirtualcam.Camera(size[0], size[1], 30, fmt=pyvirtualcam.PixelFormat.RGB)
                 ws.text({"cam": camera.device})
             camera.send(np.asarray(img))
+            shown += 1
             STATE["cam"] = time.time()
+            if time.time() - t0 > 10:
+                print(time.strftime("%H:%M:%S") + f"  phone camera: {shown / (time.time() - t0):.1f} pictures/s shown, {size[0]}x{size[1]}", flush=True)
+                shown, t0 = 0, time.time()
     except (live.Gone, ValueError):
         pass
     except Exception as e:
+        print(time.strftime("%H:%M:%S") + f"  phone camera error: {e!r}", flush=True)
         try:
             ws.text({"err": f"The webcam is not ready on the PC: {e}"})
         except Exception:
             pass
     finally:
+        gone["v"] = True
         if camera:
             camera.close()
         STATE["cam"] = None
