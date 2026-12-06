@@ -55,6 +55,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.Toast;
+import android.app.AlertDialog;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -218,6 +220,58 @@ public class MainActivity extends Activity {
         web.loadUrl(CONNECT);
         watchNetwork();
         watchInstall();
+        openLink(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        openLink(i);
+    }
+
+    /** Local networks and Tailscale only: a link may come from any web page, but never sends the app to the internet. */
+    static boolean nearAddress(String ip) {
+        String[] b = ip.split("\\.");
+        if (b.length != 4) return false;
+        try {
+            int x = Integer.parseInt(b[0]), y = Integer.parseInt(b[1]);
+            for (String part : b) { int n = Integer.parseInt(part); if (n < 0 || n > 255) return false; }
+            return x == 10 || (x == 192 && y == 168) || (x == 172 && y >= 16 && y <= 31) || tailscale(ip);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** "Open in app" from the deck page in Chrome: phonedeck://connect?a=192.168.1.20:8765&k=KEY.
+     *  The PC must answer with that key, and the person says Yes, before the app keeps it. */
+    void openLink(Intent i) {
+        Uri u = i == null ? null : i.getData();
+        if (u == null || !"phonedeck".equals(u.getScheme()) || !"connect".equals(u.getHost())) return;
+        setIntent(new Intent());  // handled once, not again after a restart
+        String a = u.getQueryParameter("a"), key = u.getQueryParameter("k");
+        if (a == null || key == null || key.trim().isEmpty()) return;
+        String ip = a.contains(":") ? a.substring(0, a.indexOf(':')) : a;
+        int port = 8765;
+        try { if (a.contains(":")) port = Integer.parseInt(a.substring(a.indexOf(':') + 1)); } catch (Exception e) { return; }
+        if (!nearAddress(ip) || port < 1 || port > 65535) {
+            Toast.makeText(this, "Phone Deck: that address is not on your network.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final int pt = port;
+        bg.execute(() -> {
+            JSONObject h = Net.hello(ip, pt, 3000);
+            boolean ok = h != null && Net.keyOk("http://" + ip + ":" + pt, key.trim(), null);
+            ui.post(() -> {
+                if (!ok) { Toast.makeText(this, "Phone Deck: the PC at " + a + " did not answer, or the key is wrong.", Toast.LENGTH_LONG).show(); return; }
+                new AlertDialog.Builder(this)
+                        .setTitle("Connect to " + h.optString("name", "this PC") + "?")
+                        .setMessage("Phone Deck will control " + h.optString("name", "this PC") + " at " + a
+                                + ".\n\nOnly say Yes if you just tapped \"Open in app\" on your own PC's deck page.")
+                        .setPositiveButton("Connect", (d, w) -> new Bridge().manual(a, key))
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            });
+        });
     }
 
     void grantMedia(PermissionRequest r) {

@@ -1165,6 +1165,14 @@ if (window.DeckApp) {
   $('#fs2').textContent = 'Turn lock';
 }
 
+/* ---------- in Chrome on Android: hand this PC (address and key) to the Phone Deck app; the app asks first ---------- */
+if (!window.DeckApp && /Android/i.test(navigator.userAgent) && KEY) {
+  const ob = el('button', 'btn go', 'Open in app');
+  ob.onclick = () => { buzz(8); location.href = 'phonedeck://connect?a=' + encodeURIComponent(location.host) + '&k=' + encodeURIComponent(KEY);
+    setTimeout(() => { if (!document.hidden) toast('Install the Phone Deck app first, then tap this again'); }, 1500); };
+  $('#forget').before(ob);
+}
+
 /* ---------- inside the app: bend the left buttons around the camera ---------- */
 if (window.DeckApp?.cutout) {
   let holes = [];

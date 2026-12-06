@@ -38,6 +38,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- "Open in app" on the deck page: phonedeck://connect?a=<address:port>&k=<key> (the app asks first) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="phonedeck" android:host="connect" />
+            </intent-filter>
         </activity>
         <!-- phone notifications to the PC: only after the user allows it in Settings, and turns it on in Tools -->
         <service
