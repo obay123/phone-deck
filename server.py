@@ -670,7 +670,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/hello":  # lets the app find this PC; no key, nothing secret
             return self._send(200, {"app": "phone-deck", "id": CFG["id"], "name": socket.gethostname(),
                                     "tls": CFG["port"] + 1, "fp": features.FP, "v": features.VERSION,
-                                    "apk": features.apk_latest()[0], "wake": features.macs()})
+                                    "apk": features.apk_latest()[0], "wake": features.macs(),
+                                    # every address the app may use: local networks first, Tailscale (100.x) last
+                                    "addrs": sorted((ip for ip, _ in lan_ips()), key=lambda ip: ip.startswith("100."))})
         if path.startswith("/api/"):
             if not self._authed():
                 return self._send(401, {"error": "bad key"})

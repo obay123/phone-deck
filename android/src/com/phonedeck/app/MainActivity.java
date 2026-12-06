@@ -310,6 +310,7 @@ public class MainActivity extends Activity {
     void learn(JSONObject p, JSONObject hello) {
         try {
             p.put("ip", hello.optString("ip")).put("name", hello.optString("name", p.optString("name")));
+            if (hello.has("addrs")) p.put("addrs", hello.optJSONArray("addrs"));  // Wi-Fi and Tailscale addresses
             if (hello.has("tls")) p.put("tls", hello.optInt("tls"));
             if (hello.has("wake")) p.put("wake", hello.optJSONArray("wake"));
             if (p.optString("fp").isEmpty() && Pcs.secure(this) && hello.optInt("tls") > 0) {
@@ -319,7 +320,38 @@ public class MainActivity extends Activity {
         } catch (Exception e) { }
     }
 
-    /** Looks for the saved PC: the last address first, then every network the phone is on. */
+    /** Tailscale gives addresses in 100.64.0.0/10. */
+    static boolean tailscale(String ip) {
+        String[] b = ip.split("\\.");
+        try { return b.length == 4 && b[0].equals("100") && Integer.parseInt(b[1]) >= 64 && Integer.parseInt(b[1]) <= 127; }
+        catch (NumberFormatException e) { return false; }
+    }
+
+    /** The PC's addresses in the order to try: its local ones (Wi-Fi, hotspot, cable) first, Tailscale last. */
+    static List<String> addrs(JSONObject p) {
+        List<String> l = new ArrayList<>();
+        JSONArray a = p.optJSONArray("addrs");
+        if (a != null) for (int i = 0; i < a.length(); i++) { String s = a.optString(i); if (!s.isEmpty() && !l.contains(s)) l.add(s); }
+        String ip = p.optString("ip");
+        if (!ip.isEmpty() && !l.contains(ip)) l.add(tailscale(ip) ? l.size() : 0, ip);
+        List<String> local = new ArrayList<>(), ts = new ArrayList<>();
+        for (String s : l) (tailscale(s) ? ts : local).add(s);
+        local.addAll(ts);
+        return local;
+    }
+
+    /** The first of the PC's addresses that answers as this same PC; null when none does. */
+    static JSONObject reach(JSONObject p, int port, int ms, boolean localOnly) {
+        String id = p.optString("id");
+        for (String ip : addrs(p)) {
+            if (localOnly && tailscale(ip)) continue;
+            JSONObject h = Net.hello(ip, port, ms);
+            if (h != null && id.equals(h.optString("id"))) return h;
+        }
+        return null;
+    }
+
+    /** Looks for the saved PC: its known addresses (local first, then Tailscale), then every network the phone is on. */
     void find(boolean fromDeck) {
         JSONObject p = pc();
         if (p == null) { if (!fromDeck) js("ui.start()"); else showConnect(); return; }
@@ -330,9 +362,8 @@ public class MainActivity extends Activity {
         bg.execute(() -> {
             try {
                 int port = p.optInt("port", 8765);
-                JSONObject h = Net.hello(p.optString("ip"), port, 900);
-                if (h == null || !id.equals(h.optString("id"))) {
-                    h = null;
+                JSONObject h = reach(p, port, 900, false);
+                if (h == null) {
                     for (int i = 0; i < 3 && h == null; i++) {
                         for (JSONObject o : Net.scan(port, id)) if (id.equals(o.optString("id"))) h = o;
                         if (h == null && i < 2) Thread.sleep(1500);
@@ -362,7 +393,12 @@ public class MainActivity extends Activity {
         checking = true;
         bg.execute(() -> {
             try {
-                JSONObject h = Net.hello(p.optString("ip"), p.optInt("port", 8765), 1200);
+                int port = p.optInt("port", 8765);
+                if (tailscale(p.optString("ip"))) {  // on Tailscale: back on the PC's Wi-Fi? the direct way is faster
+                    JSONObject near = reach(p, port, 700, true);
+                    if (near != null) { learn(p, near); showDeck(p); return; }
+                }
+                JSONObject h = Net.hello(p.optString("ip"), port, 1200);
                 if (h == null || !h.optString("id").equals(p.optString("id"))) find(true);
             } finally {
                 checking = false;
